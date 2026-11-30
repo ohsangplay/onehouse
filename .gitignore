@@ -32,3 +32,4 @@ apps/*/.metadata
 # e2e / CI
 e2e/node_modules/
 ci-out/
+__pycache__/
