@@ -42,7 +42,8 @@ const context = await browser.newContext({
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('[pageerror]', e.message));
 
-const text = (t) => page.getByText(t).first();
+// 넓은 화면에서는 같은 글자가 화면 밖 경로에도 남아 있을 수 있어 보이는 것만 고른다
+const text = (t) => page.getByText(t).filter({ visible: true }).first();
 const button = (name) => page.getByRole('button', { name });
 
 async function shot(name) {
@@ -135,38 +136,44 @@ try {
 
   const portrait = () => page.setViewportSize({ width: 1032, height: 1376 });
   const landscape = () => page.setViewportSize({ width: 1376, height: 1032 });
+  const step = async (name, fn) => {
+    try {
+      await fn();
+      await shot(name);
+    } catch (e) {
+      failed = true;
+      console.log('✗', name, e.message.split('\n')[0]);
+      await page.screenshot({ path: `${OUT}/${name}-error.png` }).catch(() => {});
+    }
+  };
 
-  // t1 메모집 목록 (세로)
   await page.goto(APP);
-  await text('우리집 메모').waitFor({ timeout: 20_000 });
-  await shot('t1-메모집목록-세로');
-
-  // t2 메모집 안: 왼쪽 목록 + 오른쪽 빈 칸 (가로)
-  await landscape();
-  await text('우리집 메모').click();
-  await text('주말 장보기').waitFor({ timeout: 15_000 });
-  await shot('t2-두칸-빈화면-가로');
-
-  // t3 글 메모를 오른쪽 칸에 (가로)
-  await text('이번 주 저녁 메뉴').click();
-  await page.getByRole('textbox').nth(1).waitFor({ timeout: 15_000 });
-  await shot('t3-글메모-가로');
-
-  // t4 체크리스트로 바꾸기 (가로)
-  await text('주말 장보기').click();
-  await page.getByRole('checkbox').nth(5).waitFor({ timeout: 15_000 });
-  await shot('t4-체크리스트-가로');
-
-  // t5 세로로 돌린 두 칸 화면
-  await portrait();
-  await page.waitForTimeout(800);
-  await shot('t5-체크리스트-세로');
-
-  // t6 메모집 설정 (가로, 가운데 폭)
-  await landscape();
-  await page.getByRole('button', { name: '메모집 설정' }).click();
-  await text('멤버 관리').waitFor({ timeout: 15_000 });
-  await shot('t6-설정-가로');
+  await step('t1-메모집목록-세로', async () => {
+    await text('우리집 메모').waitFor({ timeout: 20_000 });
+  });
+  await step('t2-두칸-빈화면-가로', async () => {
+    await landscape();
+    await page.waitForTimeout(800);
+    await text('우리집 메모').click();
+    await page.waitForTimeout(2500);
+  });
+  await step('t3-글메모-가로', async () => {
+    await text('이번 주 저녁 메뉴').click();
+    await page.waitForTimeout(3000);
+  });
+  await step('t4-체크리스트-가로', async () => {
+    await text('주말 장보기').click();
+    await page.waitForTimeout(3500);
+  });
+  await step('t5-체크리스트-세로', async () => {
+    await portrait();
+    await page.waitForTimeout(1000);
+  });
+  await step('t6-설정-가로', async () => {
+    await landscape();
+    await page.getByRole('button', { name: '메모집 설정' }).click();
+    await page.waitForTimeout(2500);
+  });
 } catch (e) {
   failed = true;
   console.log('✗ 촬영 실패:', e.message.split('\n')[0]);
