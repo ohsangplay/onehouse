@@ -1,0 +1,101 @@
+
+ ⛅️ wrangler 4.154.0 (update available 4.169.1)
+───────────────────────────────────────────────
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+Your Worker has access to the following bindings:
+Binding                                                                   Resource                  Mode
+env.DB (onehouse)                                                         D1 Database               local
+env.APP_STORE_URL ("https://apps.apple.com/kr/app/id68305...")            Environment Variable      local
+env.PLAY_STORE_URL ("https://play.google.com/store/apps/de...")           Environment Variable      local
+env.MEMO_APP_STORE_URL ("")                                               Environment Variable      local
+env.MEMO_PLAY_STORE_URL ("https://play.google.com/store/apps/de...")      Environment Variable      local
+env.ALLOW_WEB_ORIGINS ("(hidden)")                                        Environment Variable      local
+
+⎔ Starting local server...
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mScheduled Workers are not automatically triggered during local development.[0m
+
+  To manually trigger a scheduled event, run:
+    curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled"
+  For more details, see [4mhttps://developers.cloudflare.com/workers/configuration/cron-triggers/#test-cron-triggers-locally[0m
+
+
+[wrangler:info] Ready on http://127.0.0.1:8787
+[wrangler:info] GET /health 200 OK (15ms)
+[wrangler:info] OPTIONS /devices 204 No Content (8ms)
+[wrangler:info] POST /devices 201 Created (19ms)
+[wrangler:info] OPTIONS /notebooks 204 No Content (5ms)
+[wrangler:info] GET /notebooks 200 OK (15ms)
+[wrangler:info] POST /notebooks 201 Created (14ms)
+[wrangler:info] GET /notebooks 200 OK (10ms)
+[wrangler:info] POST /devices 201 Created (8ms)
+[wrangler:info] POST /notebooks/join 200 OK (12ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 201 Created (24ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 201 Created (15ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/0310addc-088a-4df0-b213-a0d13df6548f/check 200 OK (15ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 201 Created (16ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/pin 200 OK (11ms)
+[wrangler:info] POST /devices 201 Created (5ms)
+[wrangler:info] POST /notebooks/join 200 OK (13ms)
+[wrangler:info] OPTIONS /notebooks 204 No Content (5ms)
+[wrangler:info] GET /notebooks 200 OK (11ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 204 No Content (6ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (14ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/presence 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 204 No Content (5ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (17ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/presence 204 No Content (4ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/presence 200 OK (14ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (11ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (14ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (18ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (39ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (9ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 204 No Content (4ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d 409 Conflict (14ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 204 No Content (5ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 201 Created (14ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/presence 204 No Content (10ms)
+[wrangler:info] DELETE /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/e543b64a-4804-4845-80fd-77bb9d8bd89d/presence 200 OK (14ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c 204 No Content (7ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c 200 OK (18ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/a293fcfc-895b-4f7a-85f0-41069caea2ca/check 204 No Content (5ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/a293fcfc-895b-4f7a-85f0-41069caea2ca/check 200 OK (16ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/ebd186d3-9302-4bba-9e69-553b87193f49/check 204 No Content (4ms)
+[wrangler:info] GET /health 200 OK (3ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/ebd186d3-9302-4bba-9e69-553b87193f49/check 204 No Content (6ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/items/ebd186d3-9302-4bba-9e69-553b87193f49/check 200 OK (18ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c 204 No Content (9ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 204 No Content (10ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c 200 OK (18ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (28ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (10ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 201 Created (12ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (11ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/presence 204 No Content (8ms)
+[wrangler:info] DELETE /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/a4723e49-a106-4a04-a63c-e4f766b64c2c/presence 200 OK (10ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f 204 No Content (5ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f 200 OK (13ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/presence 204 No Content (5ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/presence 200 OK (14ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 204 No Content (7ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 200 OK (12ms)
+[wrangler:info] PATCH /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f 200 OK (16ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f 200 OK (13ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 204 No Content (5ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 204 No Content (5ms)
+[wrangler:info] POST /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 201 Created (17ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 204 No Content (3ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 200 OK (12ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/strokes 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 204 No Content (4ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos 200 OK (11ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/presence 204 No Content (14ms)
+[wrangler:info] DELETE /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/memos/8eadd69e-c71c-4a78-8316-acd953f5143f/presence 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659 204 No Content (5ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659 200 OK (12ms)
+[wrangler:info] OPTIONS /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/members 204 No Content (4ms)
+[wrangler:info] GET /notebooks/559db176-42b0-46ce-9ab4-eb72dfd55659/members 200 OK (11ms)
