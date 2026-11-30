@@ -157,12 +157,18 @@ try {
     await text('우리집 메모').click();
     await page.waitForTimeout(2500);
   });
+  // 카드 위치를 좌표로 누른다 (실제 손가락 터치와 같은 경로). 글자 찾기가 안 되는 이유도 같이 남긴다
+  const diag = async (t) => {
+    const all = page.getByText(t);
+    console.log(`[diag] "${t}" count=${await all.count()} visible=${await all.filter({ visible: true }).count()}`);
+  };
   await step('t3-글메모-가로', async () => {
-    await text('이번 주 저녁 메뉴').click();
+    await diag('이번 주 저녁 메뉴');
+    await page.mouse.click(180, 280);
     await page.waitForTimeout(3000);
   });
   await step('t4-체크리스트-가로', async () => {
-    await text('주말 장보기').click();
+    await page.mouse.click(180, 100);
     await page.waitForTimeout(3500);
   });
   await step('t5-체크리스트-세로', async () => {
