@@ -4,9 +4,13 @@ name: 태블릿 화면 미리보기 (한지붕 메모)
 #   촬영 스크립트: e2e/tablet-memo.mjs
 on:
   workflow_dispatch:
-  # 태블릿 화면 작업 브랜치에 올리면 바로 찍는다
+    inputs:
+      script:
+        description: '촬영 스크립트 (e2e 폴더)'
+        default: tablet-memo.mjs
+  # 태블릿 화면 작업 브랜치에 올리면 바로 찍는다 (memo-ipad-shots: App Store iPad 스크린샷 원본)
   push:
-    branches: [memo-tablet]
+    branches: [memo-tablet, memo-ipad-shots]
 
 permissions:
   contents: write
@@ -47,7 +51,11 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium > /dev/null
           mkdir -p ../out
-          OUT=../out node tablet-memo.mjs 2>&1 | tee ../out/capture.log
+          SCRIPT="${{ inputs.script }}"
+          if [ -z "$SCRIPT" ]; then
+            [ "${GITHUB_REF_NAME}" = "memo-ipad-shots" ] && SCRIPT=store-memo-ipad.mjs || SCRIPT=tablet-memo.mjs
+          fi
+          OUT=../out node "$SCRIPT" 2>&1 | tee ../out/capture.log
       - name: 결과 올리기 (tablet-preview 브랜치)
         if: always()
         run: |
