@@ -3,6 +3,7 @@ import 'package:onehouse_core/onehouse_core.dart';
 
 import '../widgets/ad_banner.dart';
 import '../models/memo.dart';
+import '../models/memo_doc.dart';
 import '../services/memo_services.dart';
 import '../theme.dart';
 import '../utils/time.dart';
@@ -97,10 +98,10 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   bool _canDelete(MemoSummary m) => m.createdBy.id == widget.notebook.memberId || isManager(widget.notebook.role);
 
-  Future<void> _openMemo(String? memoId, MemoKind kind) async {
+  Future<void> _openMemo(String? memoId, MemoKind kind, {bool startDrawing = false}) async {
     final screen = kind == MemoKind.checklist
         ? ChecklistScreen(services: _s, notebook: widget.notebook, memoId: memoId!)
-        : TextMemoScreen(services: _s, notebook: widget.notebook, memoId: memoId);
+        : TextMemoScreen(services: _s, notebook: widget.notebook, memoId: memoId, startDrawing: startDrawing);
     final Object? saved;
     final detail = _wide ? _detailNav.currentState : null;
     if (detail != null) {
@@ -171,7 +172,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   Future<void> _newMemo() async {
     if (!requireOnline(context, _s.network)) return;
-    final kind = await showModalBottomSheet<MemoKind>(
+    final kind = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -180,15 +181,21 @@ class _NotebookScreenState extends State<NotebookScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.notes),
-              title: const Text('글 메모'),
-              subtitle: const Text('자유롭게 쓰는 메모'),
-              onTap: () => Navigator.of(context).pop(MemoKind.text),
+              title: const Text('메모'),
+              subtitle: const Text('글 사이에 체크 항목·손글씨도 넣을 수 있어요'),
+              onTap: () => Navigator.of(context).pop('text'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.draw_outlined),
+              title: const Text('손글씨'),
+              subtitle: const Text('펜이나 손가락으로 바로 쓰기'),
+              onTap: () => Navigator.of(context).pop('draw'),
             ),
             ListTile(
               leading: const Icon(Icons.checklist),
               title: const Text('체크리스트'),
-              subtitle: const Text('장보기·준비물처럼 하나씩 체크'),
-              onTap: () => Navigator.of(context).pop(MemoKind.checklist),
+              subtitle: const Text('장보기처럼 체크만 · 오프라인에서도 체크'),
+              onTap: () => Navigator.of(context).pop('checklist'),
             ),
             const SizedBox(height: 8),
           ],
@@ -196,7 +203,8 @@ class _NotebookScreenState extends State<NotebookScreen> {
       ),
     );
     if (kind == null || !mounted) return;
-    if (kind == MemoKind.text) return _openMemo(null, kind);
+    if (kind == 'text') return _openMemo(null, MemoKind.text);
+    if (kind == 'draw') return _openMemo(null, MemoKind.text, startDrawing: true);
 
     final title = await promptText(context, title: '새 체크리스트', hint: '예) 장보기', maxLength: 100, action: '만들기');
     if (title == null || !mounted) return;
@@ -559,7 +567,8 @@ class _MemoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final checklist = memo.kind == MemoKind.checklist;
-    final preview = memo.preview.trim();
+    // 손글씨 칸은 "✏️ 손글씨"로 보여준다 (체크 항목 ☐ ☑ 은 그대로)
+    final preview = displayDoc(memo.preview).trim();
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       child: SwipeActions(

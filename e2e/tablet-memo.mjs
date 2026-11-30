@@ -1,5 +1,5 @@
 // 태블릿(iPad 13") 화면 미리보기 촬영 (tablet-preview.yml에서 실행). 스토어 스크린샷과 같은 데모 데이터.
-// 결과: OUT 폴더에 t1~t6.png (세로 1032×1376, 가로 1376×1032 논리 픽셀 × 2)
+// 결과: OUT 폴더에 t1~t9.png (세로 1032×1376, 가로 1376×1032 논리 픽셀 × 2)
 import { chromium } from 'playwright';
 import { execSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -134,6 +134,30 @@ try {
   await api(daughter, 'POST', `${N}/memos/${grocery.id}/items/${grocery.items[1].id}/check`, { checked: true });
   await api(daughter, 'PATCH', `${N}/memos/${grocery.id}/pin`, { pinned: true });
 
+  // ── 글·체크 항목·손글씨를 섞은 메모 (손글씨는 약도)
+  const plan = await api(dad, 'POST', `${N}/memos`, {
+    kind: 'text',
+    title: '토요일 계획',
+    body: '오전\n☑ 세탁소 맡기기\n☐ 은행 들르기\n☐ 꽃집에서 화분 사기\n⟦손글씨:mapsketch1⟧\n오후엔 할머니댁 (위 약도 참고)\n주차는 아파트 뒤편',
+  });
+  const line = (pts, color = 0xff1f2328, w = 4, tool = 'pen') => ({ t: tool, c: color, w, p: pts.flatMap(([x, y]) => [Math.round(x * 10), Math.round(y * 10), 50]) });
+  const seg = (a, b, n = 12) => Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
+  const wave = Array.from({ length: 60 }, (_, i) => [60 + i * 14, 300 + Math.sin(i / 5) * 18]);
+  const circle = (cx, cy, r) => Array.from({ length: 40 }, (_, i) => [cx + Math.cos((i / 39) * Math.PI * 2) * r, cy + Math.sin((i / 39) * Math.PI * 2) * r]);
+  const strokes = [
+    line([...seg([120, 260], [120, 170]), ...seg([120, 170], [260, 170]), ...seg([260, 170], [260, 260]), ...seg([260, 260], [120, 260])]),
+    line([...seg([100, 175], [190, 100]), ...seg([190, 100], [280, 175])]),
+    line(wave, 0xff2f6bd8, 7),
+    line(circle(760, 170, 70), 0xffd93b3b, 5),
+    line([...seg([700, 175], [820, 175], 6)], 0xffd93b3b, 5),
+    line([...seg([330, 220], [660, 190])], 0xff1f2328, 3),
+    line([...seg([630, 170], [660, 190], 3), ...seg([660, 190], [628, 212], 3)], 0xff1f2328, 3),
+    line(seg([80, 380], [520, 380]), 0xfff5d90a, 22, 'marker'),
+  ];
+  await api(dad, 'POST', `${N}/memos/${plan.id}/strokes`, {
+    strokes: strokes.map((d, i) => ({ id: `seedstroke${i}x`, block_id: 'mapsketch1', data: JSON.stringify(d) })),
+  });
+
   const portrait = () => page.setViewportSize({ width: 1032, height: 1376 });
   const landscape = () => page.setViewportSize({ width: 1376, height: 1032 });
   const step = async (name, fn) => {
@@ -180,6 +204,30 @@ try {
     await landscape();
     await page.getByRole('button', { name: '메모집 설정' }).click();
     await page.waitForTimeout(2500);
+  });
+  await step('t7-섞인메모-가로', async () => {
+    await page.getByRole('button', { name: /Back|뒤로/ }).first().click();
+    await page.waitForTimeout(1500);
+    await text('토요일 계획').click();
+    await page.waitForTimeout(3500);
+  });
+  await step('t8-손글씨화면-가로', async () => {
+    await button('손글씨 열기').click();
+    await page.waitForTimeout(2500);
+    // 마우스로 한 줄 그려 본다 (펜과 같은 경로)
+    await page.mouse.move(700, 700);
+    await page.mouse.down();
+    for (let i = 0; i <= 30; i++) await page.mouse.move(700 + i * 12, 700 + Math.sin(i / 3) * 30);
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+  });
+  await step('t9-섞인메모-폰', async () => {
+    await page.getByRole('button', { name: /Back|뒤로/ }).first().click();
+    await page.waitForTimeout(1500);
+    await page.setViewportSize({ width: 402, height: 874 });
+    await page.waitForTimeout(1500);
+    await text('토요일 계획').click();
+    await page.waitForTimeout(3500);
   });
 } catch (e) {
   failed = true;

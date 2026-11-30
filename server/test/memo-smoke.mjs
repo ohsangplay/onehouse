@@ -190,4 +190,34 @@ await call(dad, 'POST', `${N}/members/${kidId}/revoke`);
 r = await call(kid, 'GET', `${N}/memos`);
 ok('차단된 기기는 메모 403', r.status === 403, r);
 
+// 손글씨 선: 동시에 그리기·지우기·되돌리기·바뀐 것만 받기
+r = await call(dad, 'POST', `${N}/memos`, { kind: 'text', title: '그림 메모', body: '장보기\n⟦손글씨:blk001⟧\n☐ 우유' });
+const D = `${N}/memos/${r.json.id}`;
+const stroke = (id) => ({ id, block_id: 'blk001', data: JSON.stringify({ t: 'pen', c: 0xff000000, w: 3, p: [10, 10, 50, 20, 20, 60] }) });
+r = await call(dad, 'POST', `${D}/strokes`, { strokes: [stroke('strokeA1'), stroke('strokeA2')] });
+ok('선 추가', r.status === 201 && r.json.saved === 2, r);
+r = await call(mom, 'POST', `${D}/strokes`, { strokes: [stroke('strokeB1')] });
+ok('다른 멤버도 같은 칸에 그리기', r.status === 201, r);
+r = await call(mom, 'GET', `${D}/strokes`);
+ok('선 목록 (세 개)', r.json.strokes.length === 3 && typeof r.json.cursor === 'string', r);
+const cursor = r.json.cursor;
+await call(mom, 'POST', `${D}/strokes/delete`, { ids: ['strokeA1'] });
+r = await call(dad, 'GET', `${D}/strokes?since=${encodeURIComponent(cursor)}`);
+ok('바뀐 것만 받기: 지운 선은 deleted', r.json.strokes.some((x) => x.id === 'strokeA1' && x.deleted), r);
+r = await call(dad, 'GET', `${D}/strokes`);
+ok('지운 선은 목록에서 빠짐', r.json.strokes.length === 2, r);
+await call(dad, 'POST', `${D}/strokes`, { strokes: [stroke('strokeA1')] });
+r = await call(dad, 'GET', `${D}/strokes`);
+ok('같은 id로 다시 보내면 되살림 (되돌리기)', r.json.strokes.length === 3, r);
+r = await call(dad, 'POST', `${D}/strokes`, { strokes: [{ id: 'bad id!', block_id: 'blk001', data: '{}' }] });
+ok('이상한 선 id는 400', r.status === 400, r);
+r = await call(dad, 'POST', `${N}/memos`, { kind: 'checklist', title: '체크만' });
+r = await call(dad, 'GET', `${N}/memos/${r.json.id}/strokes`);
+ok('체크리스트 메모에는 손글씨 없음', r.status === 400, r);
+r = await call(dad, 'GET', D);
+ok('섞인 메모 본문은 그대로', r.json.body.includes('☐ 우유') && r.json.body.includes('⟦손글씨:blk001⟧'), r);
+await call(dad, 'DELETE', D);
+r = await call(dad, 'DELETE', `${D}/permanent`);
+ok('완전 삭제하면 선도 같이 지움', r.status === 200, r);
+
 console.log(`\n모든 단계 통과 (${step}개)`);
