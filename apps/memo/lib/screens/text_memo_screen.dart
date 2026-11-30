@@ -5,17 +5,21 @@ import 'package:flutter/services.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
 import '../config.dart';
+import '../drawing/drawing_screen.dart';
+import '../drawing/stroke_sync.dart';
 import '../models/memo.dart';
 import '../services/memo_services.dart';
 import '../services/memo_store.dart';
+import '../widgets/adaptive.dart';
 import '../utils/time.dart';
+import '../widgets/memo_doc_editor.dart';
 import '../widgets/memo_links.dart';
 import '../widgets/offline_banner.dart';
 import '../widgets/report_memo.dart';
 import '../widgets/viewers_bar.dart';
 import 'conflict_screen.dart';
 
-/// 글 메모 보기·쓰기.
+/// 메모 보기·쓰기 (글·체크 항목·손글씨 칸을 섞어 쓴다. 본문 형식은 models/memo_doc.dart).
 ///
 /// - 고치다 멈추면 2.5초 뒤, 화면을 나갈 때 자동 저장
 /// - 저장할 때 "몇 번 버전을 보고 고쳤는지"를 함께 보내고, 그사이 누가 고쳤으면 서버가 줄 단위로 합친다
@@ -23,7 +27,7 @@ import 'conflict_screen.dart';
 /// - 연결이 끊기면 초안으로 남기고 저장 버튼을 끈다. 다시 연결되면 이어서 저장
 /// - 오프라인에서 연 메모는 읽기만 할 수 있다
 class TextMemoScreen extends StatefulWidget {
-  const TextMemoScreen({super.key, required this.services, required this.notebook, this.memoId});
+  const TextMemoScreen({super.key, required this.services, required this.notebook, this.memoId, this.startDrawing = false});
 
   final MemoServices services;
   final SpaceSummary notebook;
@@ -31,14 +35,19 @@ class TextMemoScreen extends StatefulWidget {
   /// null이면 새 메모 (처음 저장할 때 서버에 만들어진다)
   final String? memoId;
 
+  /// 새 메모를 손글씨 칸부터 시작 ("새 메모 → 손글씨")
+  final bool startDrawing;
+
   @override
   State<TextMemoScreen> createState() => _TextMemoScreenState();
 }
 
 class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObserver {
   final _title = TextEditingController();
-  final _body = LinkTextEditingController();
-  final _bodyFocus = FocusNode();
+  final _doc = MemoDocController();
+
+  /// 손글씨 선 (손글씨 칸이 있는 저장된 메모에서만)
+  StrokeSync? _strokes;
 
   String? _memoId;
   Memo? _memo;
@@ -68,9 +77,9 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
   String get _base => '/notebooks/$_nb/memos';
 
   /// 내가 이 화면(또는 초안)에서 고친 게 서버에 아직 없음
-  bool get _dirty => _editedHere && (_title.text != _syncedTitle || _body.text != _syncedBody);
+  bool get _dirty => _editedHere && (_title.text != _syncedTitle || _doc.text != _syncedBody);
 
-  bool get _isEmptyNew => _memoId == null && _title.text.trim().isEmpty && _body.text.trim().isEmpty;
+  bool get _isEmptyNew => _memoId == null && _title.text.trim().isEmpty && _doc.text.trim().isEmpty;
 
   /// 오프라인에서 연 메모는 읽기 전용. 고치던 중에 끊긴 경우는 계속 쓸 수 있다(초안으로 남음).
   bool get _editable => _network.online || _editedHere;
@@ -80,6 +89,12 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _memoId = widget.memoId;
+    _doc.onEdited = _onChanged;
+    // 체크는 금방 저장한다 (함께 보는 사람에게 빨리 보이게)
+    _doc.onChecked = () {
+      _debounce?.cancel();
+      _debounce = Timer(const Duration(milliseconds: 600), _save);
+    };
     _network.addListener(_onNetwork);
     _restore();
   }
@@ -96,8 +111,8 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
       _s.api.delete('$_base/$id/presence').catchError((_) => <String, dynamic>{});
     }
     _title.dispose();
-    _body.dispose();
-    _bodyFocus.dispose();
+    _doc.dispose();
+    _strokes?.dispose();
     super.dispose();
   }
 
@@ -126,14 +141,19 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     }
     if (draft != null) {
       _title.text = draft.title;
-      _body.text = draft.body;
+      _doc.text = draft.body;
       _baseVersion = draft.baseVersion;
       _syncedTitle = null; // 초안은 아직 서버에 없다
       _syncedBody = null;
       _editedHere = true;
     }
     if (id == null) {
-      _autofocus = draft == null;
+      _autofocus = draft == null && !widget.startDrawing;
+      if (widget.startDrawing && draft == null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _insertDrawing();
+        });
+      }
       return;
     }
 
@@ -198,12 +218,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
         selection: TextSelection.collapsed(offset: _clamp(_title.selection.baseOffset, title.length)),
       );
     }
-    if (_body.text != body) {
-      _body.value = TextEditingValue(
-        text: body,
-        selection: TextSelection.collapsed(offset: _clamp(_body.selection.baseOffset, body.length)),
-      );
-    }
+    _doc.text = body; // 칸 종류가 같은 자리는 커서를 그대로 둔다
   }
 
   int _clamp(int offset, int length) => offset < 0 ? length : (offset > length ? length : offset);
@@ -227,7 +242,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
       notebookId: _nb,
       memoId: _memoId,
       title: _title.text,
-      body: _body.text,
+      body: _doc.text,
       baseVersion: _baseVersion,
     ));
   }
@@ -250,7 +265,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     if (!_dirty || !_network.online || _isEmptyNew) return;
 
     final title = _title.text;
-    final body = _body.text;
+    final body = _doc.text;
     setState(() => _saving = true);
     try {
       final id = _memoId;
@@ -297,7 +312,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     _memo = memo;
     _s.store.saveMemo(memo.id, memo.toJson());
     if (!mounted) return;
-    final untouched = _title.text == sentTitle && _body.text == sentBody;
+    final untouched = _title.text == sentTitle && _doc.text == sentBody;
     setState(() {
       if (untouched) {
         // 다른 사람의 수정이 합쳐졌으면 화면에도 반영
@@ -404,7 +419,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
       await _save();
     } else {
       _syncedTitle = _title.text;
-      _syncedBody = _body.text;
+      _syncedBody = _doc.text;
       if (mounted) Navigator.of(context).pop();
     }
   }
@@ -421,7 +436,9 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     final id = _memoId;
     if (id == null || !_network.online) return;
     try {
-      final res = await _s.api.post('$_base/$id/presence', {'editing': _dirty || _bodyFocus.hasFocus});
+      final res = await _s.api.post('$_base/$id/presence', {'editing': _dirty || _doc.hasFocus});
+      // 다른 사람이 그린 손글씨도 함께 받아 온다
+      if (_doc.hasDrawing) _ensureStrokes()?.refresh();
       if (!mounted) return;
       final viewers = (res['viewers'] as List<dynamic>).map((e) => Viewer.fromJson(e as Map<String, dynamic>)).toList();
       setState(() => _viewers = viewers);
@@ -478,7 +495,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     if (id == null) {
       await _s.store.clearDraft(_nb, null);
       _syncedTitle = _title.text;
-      _syncedBody = _body.text;
+      _syncedBody = _doc.text;
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -490,7 +507,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
       await _s.api.delete('$_base/$id');
       await _s.store.clearDraft(_nb, id);
       _syncedTitle = _title.text;
-      _syncedBody = _body.text;
+      _syncedBody = _doc.text;
       if (mounted) Navigator.of(context).pop(MemoDeleted(id));
     } catch (e) {
       if (mounted) showFailure(context, e);
@@ -520,28 +537,58 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
         authorNickname: memo.createdBy.nickname);
   }
 
-  /// 본문에서 링크 글자를 누르면 "해당 페이지로 이동하시겠습니까?" (취소하면 그 자리에서 계속 쓰기)
-  Future<void> _tapBody() async {
-    final sel = _body.selection;
-    if (!sel.isValid || !sel.isCollapsed) return;
-    final uri = linkAt(_body.text, sel.baseOffset);
-    if (uri == null) return;
-    _bodyFocus.unfocus();
-    final ok = await confirmDialog(
-      context,
-      title: '해당 페이지로 이동하시겠습니까?',
-      message: uri.toString(),
-      action: '이동',
-    );
-    if (!mounted) return;
-    if (ok) {
-      await openExternal(context, uri.toString());
-    } else if (_editable) {
-      _bodyFocus.requestFocus();
-    }
+  // ── 손글씨
+
+  StrokeSync? _ensureStrokes() {
+    final id = _memoId;
+    if (id == null) return null;
+    final existing = _strokes;
+    if (existing != null) return existing;
+    final sync = StrokeSync(api: _s.api, memoPath: '$_base/$id');
+    _strokes = sync;
+    sync.refresh();
+    return sync;
   }
 
-  List<Uri> get _links => findLinks('${_title.text}\n${_body.text}');
+  /// 커서 자리에 손글씨 칸을 넣고 바로 그리기 화면으로
+  Future<void> _insertDrawing() async {
+    if (!_network.online) {
+      showMessage(context, '손글씨는 연결되어 있을 때 넣을 수 있어요.');
+      return;
+    }
+    final blockId = _doc.insertDrawing();
+    FocusScope.of(context).unfocus();
+    if (_memoId == null) {
+      // 새 메모는 먼저 서버에 만들어야 선을 저장할 수 있다
+      await _save();
+      await _waitSaving();
+    }
+    if (!mounted) return;
+    if (_memoId == null) {
+      showMessage(context, '메모를 저장하지 못해서 손글씨를 열 수 없어요. 잠시 후 다시 눌러 주세요.');
+      return;
+    }
+    await _openDrawing(blockId);
+  }
+
+  Future<void> _openDrawing(String blockId) async {
+    final sync = _ensureStrokes();
+    if (sync == null) {
+      if (_network.online) {
+        await _save();
+        await _waitSaving();
+      }
+      if (!mounted || _memoId == null) return;
+      return _openDrawing(blockId);
+    }
+    FocusScope.of(context).unfocus();
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => DrawingScreen(sync: sync, blockId: blockId, readOnly: !_editable || !_network.online),
+    ));
+    if (mounted) setState(() {});
+  }
+
+  List<Uri> get _links => findLinks('${_title.text}\n${_doc.text}');
 
   String get _status {
     if (_saving) return '저장 중…';
@@ -595,7 +642,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
               ),
           ],
         ),
-        body: Column(
+        body: ReadableWidth(maxWidth: kEditorWidth, child: Column(
           children: [
             OfflineBanner(
               network: _network,
@@ -617,7 +664,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
                               readOnly: !editable,
                               maxLength: 100,
                               textInputAction: TextInputAction.next,
-                              onSubmitted: (_) => _bodyFocus.requestFocus(),
+                              onSubmitted: (_) => _doc.focusFirst(),
                               onChanged: (_) => _onChanged(),
                               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                               decoration: const InputDecoration(
@@ -638,25 +685,12 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
                                   style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                                 ),
                               ),
-                            TextField(
-                              controller: _body,
-                              focusNode: _bodyFocus,
+                            MemoDocEditor(
+                              doc: _doc,
+                              editable: editable,
                               autofocus: _autofocus,
-                              readOnly: !editable,
-                              maxLines: null,
-                              minLines: 12,
-                              keyboardType: TextInputType.multiline,
-                              onChanged: (_) => _onChanged(),
-                              onTap: _tapBody,
-                              style: const TextStyle(fontSize: 17, height: 1.6),
-                              decoration: InputDecoration(
-                                hintText: editable ? '메모를 입력하세요' : '',
-                                filled: false,
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                              ),
+                              strokes: _doc.hasDrawing ? _ensureStrokes() : null,
+                              onOpenDrawing: _openDrawing,
                             ),
                           ],
                         ),
@@ -664,8 +698,14 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
             // 글 속 링크는 아래 줄에서 눌러 연다
             // 쓰는 중(키보드가 올라와 있을 때)에도 키보드 바로 위에 보인다
             if (_links.isNotEmpty) MemoLinkBar(links: _links),
+            // 글 사이에 체크 항목·손글씨 칸 넣기
+            if (editable && !(_loading && memo == null && _memoId != null) && _loadError == null)
+              MemoDocToolbar(
+                onCheck: _doc.toggleCheckAtCursor,
+                onDraw: _insertDrawing,
+              ),
           ],
-        ),
+        )),
       ),
     );
   }

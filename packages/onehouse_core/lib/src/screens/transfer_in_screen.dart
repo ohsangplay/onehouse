@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../app_services.dart';
 import '../theme.dart';
 import 'recover_owner_screen.dart';
+import '../widgets/readable_width.dart';
 
 /// 새 폰에서: 이전 폰의 설정 → 기기 이전에서 받은 코드를 입력
 class TransferInScreen extends StatefulWidget {
@@ -47,7 +48,7 @@ class _TransferInScreenState extends State<TransferInScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(backgroundColor: AppColors.surface),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: Column(
@@ -90,7 +91,7 @@ class _TransferInScreenState extends State<TransferInScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

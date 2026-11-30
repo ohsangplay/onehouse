@@ -14,6 +14,11 @@ const MAX_ITEM = 200;
 const MAX_ITEMS = 300;
 const MAX_MEMOS = 1_000;
 const KEEP_REVISIONS = 50;
+/** 손글씨: 메모 하나에 남아 있을 수 있는 선 개수, 선 하나의 데이터 크기, 한 번에 보낼 수 있는 선 개수 */
+const MAX_STROKES = 4_000;
+const MAX_STROKE_DATA = 24_000;
+const MAX_STROKE_BATCH = 100;
+const STROKE_ID = /^[A-Za-z0-9_-]{6,40}$/;
 const TRASH_DAYS = 30;
 /** 이 시간 안에 신호를 보낸 사람만 "보고 있어요"로 표시 */
 const PRESENCE_SECONDS = 30;
@@ -165,6 +170,7 @@ function hardDelete(db: D1Database, ids: string[]) {
   for (const id of ids) {
     stmts.push(
       db.prepare('DELETE FROM memo_items WHERE memo_id = ?').bind(id),
+      db.prepare('DELETE FROM memo_strokes WHERE memo_id = ?').bind(id),
       db.prepare('DELETE FROM memo_revisions WHERE memo_id = ?').bind(id),
       db.prepare('DELETE FROM memo_presence WHERE memo_id = ?').bind(id),
       db.prepare('DELETE FROM memos WHERE id = ?').bind(id),
@@ -625,4 +631,102 @@ memos.put('/:memoId/items/order', async (c) => {
     touchMemo(db, memo.id, c.var.member.id, ts),
   ]);
   return c.json({ items: (await loadItems(db, memo.id)).map(itemJson) });
+});
+
+// ── 손글씨 선 ─────────────────────────────────────────
+// 글 메모 본문의 "⟦손글씨:블록ID⟧" 줄이 그림 칸이고, 그 칸의 선들을 여기 저장한다.
+// 앱은 그림 화면을 연 동안 몇 초마다 since로 바뀐 선만 받아 와서 다른 사람이 그린 것도 바로 보인다.
+
+type StrokeRow = { id: string; block_id: string; data: string; created_by_member_id: string; deleted_at: string | null };
+
+async function loadNote(c: Context<AppEnv>): Promise<MemoRow> {
+  const memo = await loadMemo(c);
+  if (memo.kind !== 'text') throw badRequest('not_note', '손글씨는 글 메모에만 넣을 수 있어요.');
+  return memo;
+}
+
+function strokeJson(r: StrokeRow) {
+  return { id: r.id, block_id: r.block_id, data: r.data, created_by: r.created_by_member_id, deleted: r.deleted_at !== null };
+}
+
+/** 선 목록. since(이전 응답의 cursor)를 주면 그 뒤에 추가·삭제된 선만 (삭제된 선은 deleted: true) */
+memos.get('/:memoId/strokes', async (c) => {
+  const memo = await loadNote(c);
+  const since = c.req.query('since');
+  // 같은 순간에 저장 중이던 선을 놓치지 않게 커서를 조금 앞당긴다 (앱은 id로 중복을 거른다)
+  const cursor = new Date(Date.now() - 5_000).toISOString();
+  const stmt = since
+    ? c.env.DB.prepare(
+        'SELECT id, block_id, data, created_by_member_id, deleted_at FROM memo_strokes WHERE memo_id = ? AND updated_at > ? ORDER BY created_at',
+      ).bind(memo.id, since)
+    : c.env.DB.prepare(
+        'SELECT id, block_id, data, created_by_member_id, deleted_at FROM memo_strokes WHERE memo_id = ? AND deleted_at IS NULL ORDER BY created_at',
+      ).bind(memo.id);
+  const { results } = await stmt.all<StrokeRow>();
+  return c.json({ strokes: results.map(strokeJson), cursor });
+});
+
+/** 선 추가 (같은 id를 다시 보내면 지웠던 선을 되살린다 = 되돌리기) */
+memos.post('/:memoId/strokes', async (c) => {
+  const body = await readJson(c);
+  const list = body.strokes;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_STROKE_BATCH) {
+    throw badRequest('invalid_field', `strokes 값은 1~${MAX_STROKE_BATCH}개 배열이어야 해요.`);
+  }
+  const strokes = list.map((v) => {
+    const s = (v ?? {}) as Record<string, unknown>;
+    if (typeof s.id !== 'string' || !STROKE_ID.test(s.id)) throw badRequest('invalid_field', '선 id가 올바르지 않아요.');
+    if (typeof s.block_id !== 'string' || !STROKE_ID.test(s.block_id)) {
+      throw badRequest('invalid_field', 'block_id가 올바르지 않아요.');
+    }
+    if (typeof s.data !== 'string' || s.data.length === 0 || s.data.length > MAX_STROKE_DATA) {
+      throw badRequest('invalid_field', '선이 너무 길어요. 나눠서 그려 주세요.');
+    }
+    return { id: s.id, block: s.block_id, data: s.data };
+  });
+  const memo = await loadNote(c);
+  const db = c.env.DB;
+  const count = await db.prepare('SELECT COUNT(*) AS n FROM memo_strokes WHERE memo_id = ? AND deleted_at IS NULL')
+    .bind(memo.id)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) + strokes.length > MAX_STROKES) {
+    throw conflict('stroke_limit', `손글씨는 메모 하나에 선 ${MAX_STROKES.toLocaleString()}개까지 그릴 수 있어요.`);
+  }
+  const ts = now();
+  const me = c.var.member.id;
+  await db.batch([
+    ...strokes.map((s) =>
+      db
+        .prepare(
+          `INSERT INTO memo_strokes (id, memo_id, block_id, data, created_by_member_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET deleted_at = NULL, updated_at = excluded.updated_at
+           WHERE memo_strokes.memo_id = excluded.memo_id`,
+        )
+        .bind(s.id, memo.id, s.block, s.data, me, ts, ts),
+    ),
+    touchMemo(db, memo.id, me, ts),
+  ]);
+  return c.json({ ok: true, saved: strokes.length }, 201);
+});
+
+/** 선 지우기 (지우개) */
+memos.post('/:memoId/strokes/delete', async (c) => {
+  const body = await readJson(c);
+  const ids = body.ids;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500 || !ids.every((v) => typeof v === 'string')) {
+    throw badRequest('invalid_field', 'ids 값은 선 ID 배열이어야 해요.');
+  }
+  const memo = await loadNote(c);
+  const db = c.env.DB;
+  const ts = now();
+  await db.batch([
+    ...ids.map((id) =>
+      db
+        .prepare('UPDATE memo_strokes SET deleted_at = ?, updated_at = ? WHERE id = ? AND memo_id = ? AND deleted_at IS NULL')
+        .bind(ts, ts, id, memo.id),
+    ),
+    touchMemo(db, memo.id, c.var.member.id, ts),
+  ]);
+  return c.json({ ok: true });
 });

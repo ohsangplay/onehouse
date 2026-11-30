@@ -140,7 +140,7 @@ class _TrashScreenState extends State<TrashScreen> {
         ],
       ),
       bottomNavigationBar: const AdBanner(),
-      body: Column(
+      body: ReadableWidth(child: Column(
         children: [
           OfflineBanner(network: widget.services.network),
           Expanded(
@@ -202,7 +202,7 @@ class _TrashScreenState extends State<TrashScreen> {
                   ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

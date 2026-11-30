@@ -7,6 +7,7 @@ import '../config.dart';
 import '../models/memo.dart';
 import '../services/memo_services.dart';
 import '../services/memo_store.dart';
+import '../widgets/adaptive.dart';
 import '../utils/time.dart';
 import '../widgets/memo_links.dart';
 import '../widgets/offline_banner.dart';
@@ -426,7 +427,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: ReadableWidth(maxWidth: kEditorWidth, child: Column(
         children: [
           OfflineBanner(network: _network, message: '오프라인이에요 · 체크만 할 수 있어요'),
           ViewersBar(viewers: _viewers),
@@ -539,7 +540,7 @@ class _ChecklistScreenState extends State<ChecklistScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

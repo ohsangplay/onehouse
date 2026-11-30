@@ -69,8 +69,9 @@ if plist.exists():
 pbx = pathlib.Path('ios/Runner.xcodeproj/project.pbxproj')
 if pbx.exists():
     s = pbx.read_text(encoding='utf-8')
-    # iPhone 전용 (iPad 스크린샷 없이 제출)
-    s = s.replace('TARGETED_DEVICE_FAMILY = "1,2";', 'TARGETED_DEVICE_FAMILY = 1;')
+    # 메모는 iPhone·iPad 둘 다 (태블릿 두 칸 화면), 나머지는 iPhone 전용 (iPad 스크린샷 없이 제출)
+    if sys.argv[2] != 'memo':
+        s = s.replace('TARGETED_DEVICE_FAMILY = "1,2";', 'TARGETED_DEVICE_FAMILY = 1;')
     pbx.write_text(s, encoding='utf-8')
 
 # 출시 서명: 환경변수 ANDROID_KEYSTORE_PATH 등이 있으면 업로드 키로, 없으면 디버그 키로 서명 (android-release.yml이 넣어 줌)

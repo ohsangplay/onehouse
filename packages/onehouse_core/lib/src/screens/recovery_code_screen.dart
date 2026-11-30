@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../space_config.dart';
 import '../theme.dart';
+import '../widgets/readable_width.dart';
 
 /// 가계부·메모집을 만든 직후 한 번만 보여주는 방장 복구코드
 class RecoveryCodeScreen extends StatefulWidget {
@@ -42,7 +43,7 @@ class _RecoveryCodeScreenState extends State<RecoveryCodeScreen> {
       canPop: _saved,
       child: Scaffold(
         backgroundColor: AppColors.surface,
-        body: SafeArea(
+        body: ReadableWidth(child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
             child: Column(
@@ -109,7 +110,7 @@ class _RecoveryCodeScreenState extends State<RecoveryCodeScreen> {
               ],
             ),
           ),
-        ),
+        )),
       ),
     );
   }

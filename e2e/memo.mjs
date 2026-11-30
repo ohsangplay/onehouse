@@ -214,6 +214,36 @@ await step('offline-check', async () => {
   if (cl.checked_count !== 3) throw new Error(`서버 체크 수 ${cl.checked_count} (3이어야 함)`);
 });
 
+// ── 섞인 메모: 글 사이 체크 항목 체크 → 서버 본문에 ☑, 손글씨 칸에 그리기 → 선 저장
+await step('mixed-memo', async () => {
+  const m = await api(mom.token, 'POST', `${N}/memos`, {
+    kind: 'text',
+    title: '주말 계획',
+    body: '토요일\n☐ 세탁소\n☐ 은행\n⟦손글씨:sketch01⟧\n일요일 등산',
+  });
+  await back();
+  await text('주말 계획').click();
+  await page.getByRole('checkbox').nth(1).waitFor({ timeout: 15_000 });
+  await shot('mixed-memo');
+  await page.getByRole('checkbox').first().click();
+  await page.waitForTimeout(2500);
+  const saved = await api(mom.token, 'GET', `${N}/memos/${m.id}`);
+  if (!saved.body.includes('☑ 세탁소')) throw new Error(`체크가 저장 안 됨: ${JSON.stringify(saved.body)}`);
+  await button('손글씨 열기').click();
+  await text('형광펜').waitFor({ timeout: 15_000 });
+  const vp = page.viewportSize();
+  await page.mouse.move(vp.width * 0.3, vp.height * 0.4);
+  await page.mouse.down();
+  for (let i = 0; i <= 20; i++) await page.mouse.move(vp.width * 0.3 + i * 8, vp.height * 0.4 + Math.sin(i / 3) * 20);
+  await page.mouse.up();
+  await page.waitForTimeout(2000);
+  await shot('drawing');
+  await back();
+  const strokes = await api(mom.token, 'GET', `${N}/memos/${m.id}/strokes`);
+  if (strokes.strokes.length !== 1) throw new Error(`선 ${strokes.strokes.length}개 (1개여야 함)`);
+  await shot('mixed-memo-with-drawing');
+});
+
 // ── 설정·멤버 관리
 await step('settings', async () => {
   await back();
