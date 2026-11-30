@@ -4,6 +4,9 @@ name: 태블릿 화면 미리보기 (한지붕 메모)
 #   촬영 스크립트: e2e/tablet-memo.mjs
 on:
   workflow_dispatch:
+  # 태블릿 화면 작업 브랜치에 올리면 바로 찍는다
+  push:
+    branches: [memo-tablet]
 
 permissions:
   contents: write
