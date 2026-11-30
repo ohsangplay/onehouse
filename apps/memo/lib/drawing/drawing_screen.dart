@@ -105,7 +105,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
     return kind == PointerDeviceKind.mouse;
   }
 
-  Offset _paper(Offset local) => local / _scale;
+  Offset _toPaper(Offset local) => local / _scale;
 
   void _down(PointerDownEvent e) {
     if ((e.kind == PointerDeviceKind.stylus || e.kind == PointerDeviceKind.invertedStylus) && !_stylusSeen) {
@@ -122,7 +122,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
     }
     if (_drawPointer != null || !_drawsWith(e.kind)) return;
     _drawPointer = e.pointer;
-    final pt = _paper(e.localPosition);
+    final pt = _toPaper(e.localPosition);
     // 펜 뒤쪽(지우개 쪽)으로 누르면 지우개
     if (_tool == _Tool.eraser || e.kind == PointerDeviceKind.invertedStylus) {
       _eraseAt(pt);
@@ -145,7 +145,7 @@ class _DrawingScreenState extends State<DrawingScreen> {
       }
     }
     if (e.pointer != _drawPointer) return;
-    final pt = _paper(e.localPosition);
+    final pt = _toPaper(e.localPosition);
     if (_tool == _Tool.eraser || e.kind == PointerDeviceKind.invertedStylus) {
       _eraseAt(pt);
       return;

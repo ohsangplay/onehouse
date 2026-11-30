@@ -8,7 +8,6 @@ import '../config.dart';
 import '../drawing/drawing_screen.dart';
 import '../drawing/stroke_sync.dart';
 import '../models/memo.dart';
-import '../models/memo_doc.dart';
 import '../services/memo_services.dart';
 import '../services/memo_store.dart';
 import '../widgets/adaptive.dart';
