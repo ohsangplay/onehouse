@@ -370,13 +370,18 @@ class _NotebookScreenState extends State<NotebookScreen> {
                   ),
                   const VerticalDivider(width: 1, thickness: 1, color: AppColors.divider),
                   Expanded(
-                    child: ClipRect(
+                    // 안쪽 Navigator의 화면 가림막이 왼쪽 목록의 접근성 정보(VoiceOver)까지 가리지 않게 따로 묶는다
+                    child: Semantics(
+                     container: true,
+                     explicitChildNodes: true,
+                     child: ClipRect(
                       child: Navigator(
                         key: _detailNav,
                         onGenerateInitialRoutes: (_, __) => [
                           PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const _EmptyDetail()),
                         ],
                       ),
+                     ),
                     ),
                   ),
                 ],

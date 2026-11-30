@@ -164,11 +164,12 @@ try {
   };
   await step('t3-글메모-가로', async () => {
     await diag('이번 주 저녁 메뉴');
-    await page.mouse.click(180, 280);
+    await text('이번 주 저녁 메뉴').click();
     await page.waitForTimeout(3000);
   });
   await step('t4-체크리스트-가로', async () => {
-    await page.mouse.click(180, 100);
+    await diag('주말 장보기');
+    await text('주말 장보기').click();
     await page.waitForTimeout(3500);
   });
   await step('t5-체크리스트-세로', async () => {
