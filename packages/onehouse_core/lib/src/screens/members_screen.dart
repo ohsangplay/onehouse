@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/report_sheet.dart';
 import '../widgets/role_badge.dart';
+import '../widgets/readable_width.dart';
 
 /// 멤버 관리 (방장·부방장): 참여 요청 승인·거절·기존 멤버로 연결, 부방장 지정, 차단, 방장 넘기기
 class MembersScreen extends StatefulWidget {
@@ -240,7 +241,7 @@ class _MembersScreenState extends State<MembersScreen> {
     final members = _members;
     return Scaffold(
       appBar: AppBar(title: const Text('멤버 관리')),
-      body: members == null
+      body: ReadableWidth(child: members == null
           ? Center(
               child: _error == null
                   ? const CircularProgressIndicator()
@@ -327,7 +328,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   ),
                 ],
               ),
-            ),
+            )),
     );
   }
 }

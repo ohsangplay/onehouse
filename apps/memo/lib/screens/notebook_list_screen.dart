@@ -194,7 +194,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('내 메모집'), centerTitle: false),
-      body: Column(
+      body: ReadableWidth(child: Column(
         children: [
           OfflineBanner(network: _s.network),
           Expanded(
@@ -217,11 +217,11 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             ),
           ),
         ],
-      ),
+      )),
       bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
+            ReadableWidth(child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: OnlineBuilder(
             network: _s.network,
@@ -243,7 +243,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               ],
             ),
           ),
-            ),
+            )),
             // 광고가 없으면 아래 안전 영역만 차지한다
             const AdBanner(),
           ],

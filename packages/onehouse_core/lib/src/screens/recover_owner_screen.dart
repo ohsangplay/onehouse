@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../app_services.dart';
 import '../theme.dart';
 import 'recovery_code_screen.dart';
+import '../widgets/readable_width.dart';
 
 /// 이전 폰 없이 방장 권한 되찾기: 복구코드 입력 → 새 복구코드 1회 표시
 class RecoverOwnerScreen extends StatefulWidget {
@@ -56,7 +57,7 @@ class _RecoverOwnerScreenState extends State<RecoverOwnerScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(backgroundColor: AppColors.surface),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: Column(
@@ -90,7 +91,7 @@ class _RecoverOwnerScreenState extends State<RecoverOwnerScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

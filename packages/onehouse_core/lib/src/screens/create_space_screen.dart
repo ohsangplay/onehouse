@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../app_services.dart';
 import '../theme.dart';
 import 'recovery_code_screen.dart';
+import '../widgets/readable_width.dart';
 
 /// 새 가계부·메모집 만들기 → 복구코드 화면
 class CreateSpaceScreen extends StatefulWidget {
@@ -63,7 +64,7 @@ class _CreateSpaceScreenState extends State<CreateSpaceScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(backgroundColor: AppColors.surface, title: Text('새 ${space.noun}')),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
           child: Column(
@@ -94,7 +95,7 @@ class _CreateSpaceScreenState extends State<CreateSpaceScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

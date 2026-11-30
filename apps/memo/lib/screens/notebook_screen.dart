@@ -6,6 +6,7 @@ import '../models/memo.dart';
 import '../services/memo_services.dart';
 import '../theme.dart';
 import '../utils/time.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/memo_links.dart';
 import '../widgets/offline_banner.dart';
 import '../widgets/report_memo.dart';
@@ -33,6 +34,17 @@ class _NotebookScreenState extends State<NotebookScreen> {
 
   /// 밀어서 버튼이 열린 카드 (한 번에 하나만)
   final _swipeOpen = ValueNotifier<Object?>(null);
+
+  // ── 태블릿 두 칸 화면: 오른쪽 칸에 메모를 띄우는 안쪽 Navigator
+  final _detailNav = GlobalKey<NavigatorState>();
+  bool _wide = false;
+
+  /// 오른쪽 칸에 열린 메모 화면 (닫히면 결과가 온다)
+  Future<Object?>? _detailRoute;
+
+  /// 오른쪽 칸에 열린 메모 id (새 글 메모는 'new')
+  String? _selectedId;
+  bool _switching = false;
 
   MemoServices get _s => widget.services;
   String get _id => widget.notebook.id;
@@ -89,7 +101,38 @@ class _NotebookScreenState extends State<NotebookScreen> {
     final screen = kind == MemoKind.checklist
         ? ChecklistScreen(services: _s, notebook: widget.notebook, memoId: memoId!)
         : TextMemoScreen(services: _s, notebook: widget.notebook, memoId: memoId);
-    final saved = await Navigator.of(context).push<Object?>(MaterialPageRoute(builder: (_) => screen));
+    final Object? saved;
+    final detail = _wide ? _detailNav.currentState : null;
+    if (detail != null) {
+      // 태블릿: 오른쪽 칸에 연다. 열려 있던 메모는 뒤로 가기와 똑같이 저장을 마치고 닫은 뒤 바꾼다
+      if (_switching || (memoId != null && memoId == _selectedId)) return;
+      final prev = _detailRoute;
+      if (prev != null) {
+        _switching = true;
+        detail.maybePop();
+        try {
+          await prev.timeout(const Duration(seconds: 20));
+        } catch (_) {
+          detail.popUntil((route) => route.isFirst);
+        }
+        _switching = false;
+        if (!mounted) return;
+      }
+      final route = detail.push<Object?>(MaterialPageRoute(builder: (_) => screen));
+      setState(() {
+        _detailRoute = route;
+        _selectedId = memoId ?? 'new';
+      });
+      saved = await route;
+      if (mounted && _detailRoute == route) {
+        setState(() {
+          _detailRoute = null;
+          _selectedId = null;
+        });
+      }
+    } else {
+      saved = await Navigator.of(context).push<Object?>(MaterialPageRoute(builder: (_) => screen));
+    }
     if (saved is Memo && mounted) _upsert(saved);
     if (saved is MemoDeleted && mounted) {
       _applyLocal([for (final x in _memos ?? const <MemoSummary>[]) if (x.id != saved.id) x]);
@@ -266,12 +309,86 @@ class _NotebookScreenState extends State<NotebookScreen> {
     } catch (_) {}
   }
 
+  /// 오른쪽 칸 닫기 (뒤로 가기·밀어서 뒤로 가기를 하면 메모집을 나가기 전에 메모부터 닫는다)
+  void _closeDetail() {
+    _detailNav.currentState?.maybePop();
+  }
+
+  Widget _newMemoButton() => OnlineBuilder(
+        network: _s.network,
+        builder: (context, online) => FloatingActionButton.extended(
+          heroTag: null,
+          onPressed: online ? _newMemo : () => showOfflineNotice(context),
+          backgroundColor: online ? Theme.of(context).colorScheme.primary : const Color(0xFFB9BEC5),
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.edit_outlined),
+          label: const Text('새 메모'),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final memos = _memos;
-    final hasNewDraft = _drafts.contains('new');
-    return Scaffold(
-      appBar: AppBar(
+    final wide = MediaQuery.sizeOf(context).width >= kWideLayout;
+    if (_wide && !wide) {
+      // 화면이 좁아지면(분할 화면 등) 오른쪽 칸이 사라진다
+      _detailRoute = null;
+      _selectedId = null;
+    }
+    _wide = wide;
+    if (!wide) return _phone(context);
+
+    return PopScope(
+      canPop: _detailRoute == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeDetail();
+      },
+      child: Scaffold(
+        appBar: _appBar(),
+        body: Column(
+          children: [
+            OfflineBanner(network: _s.network),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: kListPaneWidth,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              Positioned.fill(child: _list()),
+                              Positioned(right: 16, bottom: 16, child: _newMemoButton()),
+                            ],
+                          ),
+                        ),
+                        // 광고는 목록 칸 아래에만 (메모 쓰는 칸 옆에서 잘못 누르지 않게)
+                        const AdBanner(width: kListPaneWidth),
+                      ],
+                    ),
+                  ),
+                  const VerticalDivider(width: 1, thickness: 1, color: AppColors.divider),
+                  Expanded(
+                    child: ClipRect(
+                      child: Navigator(
+                        key: _detailNav,
+                        onGenerateInitialRoutes: (_, __) => [
+                          PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const _EmptyDetail()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _appBar() => AppBar(
         title: Text(_name),
         actions: [
           IconButton(
@@ -286,23 +403,28 @@ class _NotebookScreenState extends State<NotebookScreen> {
           ),
           IconButton(tooltip: '메모집 설정', icon: const Icon(Icons.settings_outlined), onPressed: _settings),
         ],
-      ),
+      );
+
+  /// 폰: 지금까지처럼 목록 한 칸, 메모는 새 화면으로
+  Widget _phone(BuildContext context) {
+    return Scaffold(
+      appBar: _appBar(),
       bottomNavigationBar: const AdBanner(),
-      floatingActionButton: OnlineBuilder(
-        network: _s.network,
-        builder: (context, online) => FloatingActionButton.extended(
-          onPressed: online ? _newMemo : () => showOfflineNotice(context),
-          backgroundColor: online ? Theme.of(context).colorScheme.primary : const Color(0xFFB9BEC5),
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.edit_outlined),
-          label: const Text('새 메모'),
-        ),
-      ),
+      floatingActionButton: _newMemoButton(),
       body: Column(
         children: [
           OfflineBanner(network: _s.network),
-          Expanded(
-            child: memos == null
+          Expanded(child: _list()),
+        ],
+      ),
+    );
+  }
+
+  /// 메모 목록 (폰·태블릿 왼쪽 칸 같이 씀)
+  Widget _list() {
+    final memos = _memos;
+    final hasNewDraft = _drafts.contains('new');
+    return memos == null
                 ? Center(
                     child: _error == null
                         ? const CircularProgressIndicator()
@@ -329,6 +451,7 @@ class _NotebookScreenState extends State<NotebookScreen> {
                         for (final m in memos)
                           _MemoCard(
                             memo: m,
+                            selected: m.id == _selectedId,
                             unsaved: _drafts.contains(m.id),
                             onTap: () => _openMemo(m.id, m.kind),
                             onLongPress: () => _actions(m),
@@ -351,12 +474,36 @@ class _NotebookScreenState extends State<NotebookScreen> {
                           ),
                       ],
                     ),
-                  ),
-          ),
-        ],
-      ),
-    );
+                  );
   }
+}
+
+/// 태블릿 오른쪽 칸: 아직 고른 메모가 없을 때
+class _EmptyDetail extends StatelessWidget {
+  const _EmptyDetail();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+        color: AppColors.background,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sticky_note_2_outlined, size: 56, color: Color(0xFFB9BEC5)),
+              SizedBox(height: 16),
+              Text(
+                '왼쪽에서 메모를 고르면 여기에 열려요',
+                style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+              ),
+              SizedBox(height: 6),
+              Text(
+                '"새 메모"로 바로 쓸 수도 있어요',
+                style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+      );
 }
 
 class _DraftCard extends StatelessWidget {
@@ -384,6 +531,7 @@ class _DraftCard extends StatelessWidget {
 class _MemoCard extends StatelessWidget {
   const _MemoCard({
     required this.memo,
+    this.selected = false,
     required this.unsaved,
     required this.onTap,
     required this.onLongPress,
@@ -393,6 +541,9 @@ class _MemoCard extends StatelessWidget {
   });
 
   final MemoSummary memo;
+
+  /// 태블릿에서 오른쪽 칸에 열려 있는 메모
+  final bool selected;
   final bool unsaved;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -412,8 +563,11 @@ class _MemoCard extends StatelessWidget {
        start: start,
        end: end,
        child: Material(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: selected ? MemoColors.soft : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: selected ? const BorderSide(color: MemoColors.primary, width: 1.5) : BorderSide.none,
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,

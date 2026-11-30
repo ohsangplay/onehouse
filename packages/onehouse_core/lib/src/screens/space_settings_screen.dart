@@ -11,6 +11,7 @@ import '../widgets/report_sheet.dart';
 import '../widgets/role_badge.dart';
 import 'members_screen.dart';
 import 'recovery_code_screen.dart';
+import '../widgets/readable_width.dart';
 
 /// 가계부·메모집 설정. 나가거나 삭제하면 true를 돌려준다 (목록으로 돌아가야 함).
 class SpaceSettingsScreen extends StatefulWidget {
@@ -248,13 +249,13 @@ class _SpaceSettingsScreenState extends State<SpaceSettingsScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text('${space.noun} 설정')),
-        body: detail == null
+        body: ReadableWidth(child: detail == null
             ? Center(
                 child: _error == null
                     ? const CircularProgressIndicator()
                     : TextButton(onPressed: _load, child: Text('$_error\n다시 시도', textAlign: TextAlign.center)),
               )
-            : _buildBody(detail),
+            : _buildBody(detail)),
       ),
     );
   }

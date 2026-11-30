@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../space_config.dart';
 import '../theme.dart';
 import '../widgets/links.dart';
+import '../widgets/readable_width.dart';
 
 /// 가계부·메모집이 하나도 없을 때 보이는 시작 화면
 class StartView extends StatelessWidget {
@@ -28,7 +29,7 @@ class StartView extends StatelessWidget {
     final primary = Theme.of(context).colorScheme.primary;
     return Scaffold(
       backgroundColor: AppColors.surface,
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child: Column(
@@ -79,7 +80,7 @@ class StartView extends StatelessWidget {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

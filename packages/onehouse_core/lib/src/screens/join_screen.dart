@@ -4,6 +4,7 @@ import '../api_client.dart';
 import '../app_services.dart';
 import '../josa.dart';
 import '../theme.dart';
+import '../widgets/readable_width.dart';
 
 class JoinScreen extends StatefulWidget {
   const JoinScreen({super.key, required this.services, this.initialCode});
@@ -69,7 +70,7 @@ class _JoinScreenState extends State<JoinScreen> {
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(backgroundColor: AppColors.surface),
-      body: SafeArea(
+      body: ReadableWidth(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
           child: Column(
@@ -123,7 +124,7 @@ class _JoinScreenState extends State<JoinScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

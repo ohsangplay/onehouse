@@ -39,7 +39,10 @@ class Ads {
 /// 화면 맨 아래 고정 배너 (적응형). 광고가 없거나 실패하면 자리를 차지하지 않는다.
 /// 아래 안전 영역(홈 인디케이터)도 여기서 챙긴다.
 class AdBanner extends StatefulWidget {
-  const AdBanner({super.key});
+  const AdBanner({super.key, this.width});
+
+  /// 광고 폭 (태블릿 두 칸 화면에서 왼쪽 칸 폭). 없으면 화면 폭
+  final double? width;
 
   @override
   State<AdBanner> createState() => _AdBannerState();
@@ -55,7 +58,7 @@ class _AdBannerState extends State<AdBanner> {
     super.didChangeDependencies();
     if (_requested || !Ads.enabled) return;
     _requested = true;
-    _load(MediaQuery.sizeOf(context).width.truncate());
+    _load((widget.width ?? MediaQuery.sizeOf(context).width).truncate());
   }
 
   Future<void> _load(int width) async {

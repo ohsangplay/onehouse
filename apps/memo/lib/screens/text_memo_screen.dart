@@ -8,6 +8,7 @@ import '../config.dart';
 import '../models/memo.dart';
 import '../services/memo_services.dart';
 import '../services/memo_store.dart';
+import '../widgets/adaptive.dart';
 import '../utils/time.dart';
 import '../widgets/memo_links.dart';
 import '../widgets/offline_banner.dart';
@@ -595,7 +596,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
               ),
           ],
         ),
-        body: Column(
+        body: ReadableWidth(maxWidth: kEditorWidth, child: Column(
           children: [
             OfflineBanner(
               network: _network,
@@ -665,7 +666,7 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
             // 쓰는 중(키보드가 올라와 있을 때)에도 키보드 바로 위에 보인다
             if (_links.isNotEmpty) MemoLinkBar(links: _links),
           ],
-        ),
+        )),
       ),
     );
   }
