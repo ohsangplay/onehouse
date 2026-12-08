@@ -169,14 +169,12 @@ try {
     }
   };
   await page.goto(APP);
-  await step('w1-목록-메뉴', async () => {
+  await step('w1-목록-연결끊기버튼', async () => {
     await text('우리집 메모').waitFor({ timeout: 20_000 });
-    await page.getByRole('button', { name: '더보기' }).click();
     await page.waitForTimeout(800);
   });
   await step('w2-연결끊기-확인', async () => {
-    // 메뉴 항목은 접근성 트리에서 못 찾는 경우가 있어 화면 위치로 누른다 (오른쪽 위 메뉴)
-    await page.getByRole('menuitem', { name: '이 브라우저 연결 끊기' }).click({ timeout: 4000 }).catch(() => page.mouse.click(1180, 40));
+    await page.getByRole('button', { name: /연결 끊기/ }).first().click();
     await page.waitForTimeout(800);
   });
   await step('w3-메모집-두칸', async () => {

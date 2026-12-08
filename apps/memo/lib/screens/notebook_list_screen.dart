@@ -234,20 +234,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('내 메모집'),
-        centerTitle: false,
-        actions: [
-          if (kIsWeb)
-            PopupMenuButton<String>(
-              tooltip: '더보기',
-              onSelected: (_) => _disconnectWeb(),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'disconnect', child: Text('이 브라우저 연결 끊기')),
-              ],
-            ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('내 메모집'), centerTitle: false),
       body: ReadableWidth(child: Column(
         children: [
           OfflineBanner(network: _s.network),
@@ -256,9 +243,11 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               onRefresh: _load,
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: notebooks.length,
+                // 웹: 목록 맨 아래에 "이 브라우저 연결 끊기"
+                itemCount: notebooks.length + (kIsWeb ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
+                  if (i == notebooks.length) return _WebBrowserCard(onDisconnect: _disconnectWeb);
                   final nb = notebooks[i];
                   return nb.isPending
                       ? PendingCard(summary: nb, onRefresh: _load, onCancel: () => _cancelRequest(nb))
@@ -364,6 +353,59 @@ class _NotebookCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 웹: 이 브라우저로 쓰고 있다는 안내 + 연결 끊기 버튼 (메모집 목록 맨 아래)
+class _WebBrowserCard extends StatelessWidget {
+  const _WebBrowserCard({required this.onDisconnect});
+
+  final VoidCallback onDisconnect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.computer_outlined, color: AppColors.textSecondary),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('이 브라우저에서 쓰는 중', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  SizedBox(height: 2),
+                  Text(
+                    '공용 PC라면 다 쓴 뒤 연결을 끊어 주세요',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: onDisconnect,
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('연결 끊기'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: const BorderSide(color: AppColors.danger),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
         ),
       ),
     );
