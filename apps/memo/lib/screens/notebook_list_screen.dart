@@ -402,6 +402,8 @@ class _WebBrowserCard extends StatelessWidget {
                 foregroundColor: AppColors.danger,
                 side: const BorderSide(color: AppColors.danger),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                // 앱 테마의 버튼은 꽉 찬 폭이라 여기서는 글자 폭만큼
+                minimumSize: const Size(0, 40),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
