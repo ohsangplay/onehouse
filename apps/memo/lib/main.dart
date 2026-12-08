@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:onehouse_core/onehouse_core.dart';
@@ -16,8 +17,11 @@ const _e2e = bool.fromEnvironment('E2E');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (_e2e) WidgetsBinding.instance.ensureSemantics();
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
-  final app = AppServices(api: api, session: DeviceSession(api), space: memoSpace);
+  // 웹 버전(운영): 같은 주소(api.ohsangplay.com/onehouse/memo/web)에서 열려서 서버가 심은 쿠키로 인증.
+  // CI·로컬 웹 미리보기(E2E)는 서버 주소가 달라 쿠키를 못 쓰니 지금처럼 토큰을 쓴다
+  const webCookie = kIsWeb && !_e2e;
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: webCookie);
+  final app = AppServices(api: api, session: DeviceSession(api, webCookie: webCookie), space: memoSpace);
   final services = MemoServices(app: app, store: await MemoStore.open());
   // 푸시 알림 준비 (Firebase 설정이 없는 빌드·웹·테스트에서는 아무것도 안 함)
   Push.init();

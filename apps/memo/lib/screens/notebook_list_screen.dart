@@ -29,6 +29,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   bool _pushRegistered = false;
   StreamSubscription<Map<String, dynamic>>? _pushSub;
   StreamSubscription<Uri>? _linkSub;
+
+  /// 웹: 초대 페이지의 "PC·웹 브라우저에서 참여하기"로 들어온 코드 (?code=). 처음 한 번만 참여 화면을 연다
+  String? _webInviteCode;
   String? _lastLinkCode;
   DateTime? _lastLinkAt;
 
@@ -52,6 +55,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       }
     });
     _listenInviteLinks();
+    _webInviteCode = kIsWeb ? Uri.base.queryParameters['code'] : null;
   }
 
   @override
@@ -122,6 +126,13 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         _notebooks = raw.map(SpaceSummary.fromJson).toList();
         _error = null;
       });
+      final webCode = _webInviteCode;
+      if (webCode != null && webCode.isNotEmpty) {
+        _webInviteCode = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _open(JoinScreen(services: _s.app, initialCode: webCode));
+        });
+      }
       // 앱이 꺼져 있다가 알림을 눌러 켜진 경우
       final pending = Push.takePendingOpen();
       if (pending != null) WidgetsBinding.instance.addPostFrameCallback((_) => _openFromPush(pending));
@@ -151,6 +162,35 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     try {
       await _s.api.post('/notebooks/${nb.id}/cancel-request');
       await _load();
+    } catch (e) {
+      if (mounted) showFailure(context, e);
+    }
+  }
+
+  /// 웹: 이 브라우저 연결 끊기 → 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모·초안도 지운다
+  Future<void> _disconnectWeb() async {
+    final ok = await confirmDialog(
+      context,
+      title: '이 브라우저 연결을 끊을까요?',
+      message: '이 브라우저로 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모도 지워요.\n'
+          '다시 쓰려면 초대코드로 참여를 요청하고 방장 승인을 받아야 해요.\n'
+          '(폰 앱에서 쓰는 메모집은 그대로예요)',
+      action: '연결 끊기',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    if (!requireOnline(context, _s.network)) return;
+    try {
+      await _s.app.session.disconnectWeb();
+      await _s.store.clearAll();
+      await _s.app.session.ensure();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() => _notebooks = null);
+      showMessage(context, '이 브라우저 연결을 끊었어요.');
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
     } catch (e) {
       if (mounted) showFailure(context, e);
     }
@@ -188,12 +228,26 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         privacyUrl: privacyUrl(app.api),
         onCreate: () => _guarded(CreateSpaceScreen(services: app)),
         onJoin: () => _guarded(JoinScreen(services: app)),
-        onTransfer: () => _guarded(TransferInScreen(services: app)),
+        // 웹은 브라우저마다 새 멤버로 참여한다 (기기 이전 없음)
+        onTransfer: kIsWeb ? null : () => _guarded(TransferInScreen(services: app)),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('내 메모집'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('내 메모집'),
+        centerTitle: false,
+        actions: [
+          if (kIsWeb)
+            PopupMenuButton<String>(
+              tooltip: '더보기',
+              onSelected: (_) => _disconnectWeb(),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'disconnect', child: Text('이 브라우저 연결 끊기')),
+              ],
+            ),
+        ],
+      ),
       body: ReadableWidth(child: Column(
         children: [
           OfflineBanner(network: _s.network),

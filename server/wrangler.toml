@@ -12,6 +12,12 @@ routes = [
   { pattern = "api.ohsangplay.com/onehouse/*", zone_name = "ohsangplay.com" },
 ]
 
+# 한지붕 메모 웹 버전: https://api.ohsangplay.com/onehouse/memo/web/
+# 배포 워크플로(deploy.yml)가 메모 앱 웹 빌드를 public/onehouse/memo/web/ 에 넣는다.
+# 파일이 있는 주소는 Cloudflare가 바로 돌려주고, 없는 주소만 서버 코드로 온다 (API와 같은 주소라 쿠키·CORS 걱정 없음)
+[assets]
+directory = "./public"
+
 # 서버 코드를 사용자 가까이가 아니라 DB(D1) 가까이에서 실행한다.
 # 요청 하나에 DB를 여러 번 오가서, DB가 먼 지역에 있으면 왕복이 쌓여 느려진다 (한국 → DB 지역 왕복을 한 번으로 줄임)
 [placement]

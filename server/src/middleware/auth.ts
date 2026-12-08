@@ -1,13 +1,26 @@
+import { getCookie } from 'hono/cookie';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv, DeviceRow, LedgerRow, MemberRow, Role } from '../types';
 import { sha256 } from '../lib/crypto';
 import { ApiError, forbidden, notFound, now } from '../lib/http';
 import { type KindConfig, at, obj } from '../kinds';
 
-/** Authorization: Bearer <기기 토큰> → c.var.device */
+/** 웹 버전(한지붕 메모)의 기기 토큰 쿠키. 웹페이지 코드가 읽을 수 없게 httpOnly로 서버가 심는다 */
+export const WEB_COOKIE = 'oh_memo_web';
+/** 웹 요청 표시. 다른 사이트가 쿠키만 실어 보내는 요청(CSRF)은 이 머리글을 붙일 수 없어 막힌다 */
+export const WEB_HEADER = 'x-onehouse-web';
+
+/** 웹 쿠키로 온 기기 토큰 (웹 표시 머리글이 있을 때만) */
+export function webToken(c: Context<AppEnv>): string {
+  if (c.req.header(WEB_HEADER) !== '1') return '';
+  return getCookie(c, WEB_COOKIE) ?? '';
+}
+
+/** Authorization: Bearer <기기 토큰> (앱) 또는 웹 쿠키 → c.var.device */
 export const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
   const header = c.req.header('Authorization') ?? '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : webToken(c);
   if (!token) throw new ApiError(401, 'no_token', '기기 토큰이 필요해요.');
 
   const device = await c.env.DB.prepare('SELECT * FROM devices WHERE token_hash = ?')

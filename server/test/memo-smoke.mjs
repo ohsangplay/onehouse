@@ -220,4 +220,46 @@ await call(dad, 'DELETE', D);
 r = await call(dad, 'DELETE', `${D}/permanent`);
 ok('완전 삭제하면 선도 같이 지움', r.status === 200, r);
 
+// 웹 버전: 쿠키로 기기 계정 → 새 멤버로 참여 → 연결 끊기
+{
+  const web = async (method, path, body, cookie, extra = {}) => {
+    const res = await fetch(BASE + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...extra },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text) : {}, setCookie: res.headers.get('set-cookie') ?? '' };
+  };
+  const W = { 'x-onehouse-web': '1' };
+  r = await web('POST', '/devices/web-session', null, null, W);
+  ok('웹: 쿠키로 기기 계정 생성', r.status === 201 && /oh_memo_web=[^;]+/.test(r.setCookie) && /HttpOnly/i.test(r.setCookie), r);
+  ok('웹: 토큰은 본문에 없음', r.json.token === undefined, r);
+  const cookie = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  r = await web('POST', '/devices/web-session', null, cookie, W);
+  ok('웹: 같은 쿠키면 같은 계정 이어 쓰기', r.status === 200 && r.json.created === false, r);
+  r = await web('GET', '/notebooks', null, cookie);
+  ok('웹: 웹 표시 머리글 없이 쿠키만 오면 거절 (CSRF 막기)', r.status === 401, r);
+  r = await web('POST', '/notebooks/join', { code: invite, nickname: '엄마(PC)' }, cookie, W);
+  ok('웹: 초대코드로 참여 요청 (새 멤버)', r.status === 201 || r.status === 200, r);
+  r = await call(dad, 'GET', `${N}/members`);
+  const pc = (r.json.pending ?? []).find((m) => m.nickname === '엄마(PC)');
+  ok('웹 멤버가 참여 요청으로 보임', !!pc, r.json);
+  await call(dad, 'POST', `${N}/members/${pc.id}/approve`);
+  r = await web('GET', N, null, cookie, W);
+  ok('웹: 승인 뒤 메모집 열기', r.status === 200, r);
+  r = await web('POST', '/devices/web-logout', null, cookie, W);
+  ok('웹: 이 브라우저 연결 끊기', r.status === 200 && /oh_memo_web=;/.test(r.setCookie), r);
+  r = await web('GET', N, null, cookie, W);
+  ok('웹: 끊은 쿠키로는 못 들어옴', r.status === 401, r);
+  r = await call(dad, 'GET', `${N}/members`);
+  ok('웹 멤버는 메모집에서 나감', !JSON.stringify(r.json.members ?? []).includes('엄마(PC)'), r.json);
+  // 웹에서 메모집을 만든 방장은 바로 끊을 수 없음
+  r = await web('POST', '/devices/web-session', null, null, W);
+  const c2 = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  await web('POST', '/notebooks', { name: '웹 메모집', nickname: 'PC' }, c2, W);
+  r = await web('POST', '/devices/web-logout', null, c2, W);
+  ok('웹: 방장이면 연결 끊기 막힘', r.status === 409 && r.json.error?.code === 'owner_cannot_disconnect', r);
+}
+
 console.log(`\n모든 단계 통과 (${step}개)`);

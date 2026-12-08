@@ -90,6 +90,9 @@ class MemoStore {
   Future<void> _write(String key, Object? value) =>
       value == null ? _prefs.remove(key) : _prefs.setString(key, jsonEncode(value));
 
+  /// 이 기기에 남긴 메모 내용·초안을 모두 지운다 (웹: 이 브라우저 연결 끊기)
+  Future<void> clearAll() => _prefs.clear();
+
   // ── 목록·메모 캐시
   List<Map<String, dynamic>>? notebooks() => (_read(_notebooksKey) as List<dynamic>?)?.cast<Map<String, dynamic>>();
 

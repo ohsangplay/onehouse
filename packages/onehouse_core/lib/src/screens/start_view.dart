@@ -12,14 +12,15 @@ class StartView extends StatelessWidget {
     required this.space,
     required this.onCreate,
     required this.onJoin,
-    required this.onTransfer,
+    this.onTransfer,
     this.privacyUrl,
   });
 
   final SpaceConfig space;
   final VoidCallback onCreate;
   final VoidCallback onJoin;
-  final VoidCallback onTransfer;
+  /// 없으면 "기존 기기에서 이전하기"를 숨긴다 (웹 버전)
+  final VoidCallback? onTransfer;
 
   /// 있으면 맨 아래에 개인정보처리방침 링크
   final String? privacyUrl;
@@ -63,6 +64,7 @@ class StartView extends StatelessWidget {
               const SizedBox(height: 12),
               OutlinedButton(onPressed: onJoin, child: const Text('초대코드로 참여하기')),
               const SizedBox(height: 4),
+              if (onTransfer != null)
               TextButton(
                 onPressed: onTransfer,
                 style: TextButton.styleFrom(foregroundColor: primary, minimumSize: const Size.fromHeight(48)),

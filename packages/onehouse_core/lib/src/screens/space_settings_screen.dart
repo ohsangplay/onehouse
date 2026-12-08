@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -369,14 +370,16 @@ class _SpaceSettingsScreenState extends State<SpaceSettingsScreen> {
           if (owner)
             ListTile(leading: const Icon(Icons.key_outlined), title: const Text('방장 복구코드 새로 만들기'), onTap: _recoveryCode),
         ]),
-        _Group(children: [
-          ListTile(
-            leading: const Icon(Icons.phonelink_setup),
-            title: const Text('기기 이전 코드 만들기'),
-            subtitle: const Text('새 폰으로 바꿀 때 써요'),
-            onTap: _transferCode,
-          ),
-        ]),
+        // 웹 버전은 브라우저마다 따로 참여하는 멤버라 기기 이전이 없다
+        if (!kIsWeb)
+          _Group(children: [
+            ListTile(
+              leading: const Icon(Icons.phonelink_setup),
+              title: const Text('기기 이전 코드 만들기'),
+              subtitle: const Text('새 폰으로 바꿀 때 써요'),
+              onTap: _transferCode,
+            ),
+          ]),
         _Group(children: [
           ListTile(
             leading: const Icon(Icons.privacy_tip_outlined),

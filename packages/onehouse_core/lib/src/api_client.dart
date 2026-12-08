@@ -80,7 +80,8 @@ class NetworkStatus extends ChangeNotifier {
 }
 
 class ApiClient {
-  ApiClient({required this.baseUrl, http.Client? httpClient}) : _http = httpClient ?? http.Client() {
+  ApiClient({required this.baseUrl, http.Client? httpClient, this.webCookie = false})
+      : _http = httpClient ?? http.Client() {
     network = NetworkStatus(ping);
   }
 
@@ -92,6 +93,10 @@ class ApiClient {
 
   /// 기기 토큰. DeviceSession이 설정한다.
   String? token;
+
+  /// 웹 버전: 토큰 대신 서버가 심은 httpOnly 쿠키로 인증한다 (같은 주소에서 열려서 쿠키가 자동으로 붙는다).
+  /// 모든 요청에 웹 표시 머리글을 붙인다 → 다른 사이트가 쿠키만 실어 보내는 요청은 서버가 거절
+  final bool webCookie;
 
   Future<Map<String, dynamic>> get(String path) => _send('GET', path);
 
@@ -124,6 +129,7 @@ class ApiClient {
     if (currentToken != null) {
       request.headers['Authorization'] = 'Bearer $currentToken';
     }
+    if (webCookie) request.headers['X-Onehouse-Web'] = '1';
     if (body != null) request.body = jsonEncode(body);
 
     final http.Response response;

@@ -15,6 +15,8 @@ export type InviteApp = {
   colorSoft: string;
   appStoreUrl?: string;
   playStoreUrl?: string;
+  /** 웹 버전 주소 (있으면 "웹 브라우저에서 참여하기" 버튼, 코드는 ?code= 로 넘긴다) */
+  webUrl?: string;
 };
 
 function safeUrl(value: string | undefined): string | null {
@@ -125,6 +127,11 @@ button,.btn{font:inherit;cursor:pointer;border-radius:12px;text-decoration:none;
     <div class="stores">
       <a class="btn store" href="${escapeHtml(appStore ?? appStoreSearch)}" rel="noopener">App Store에서 설치</a>
       <a class="btn store" href="${escapeHtml(playStore)}" rel="noopener">Google Play에서 설치</a>
+      ${
+        app.webUrl
+          ? `<a class="btn store" href="${escapeHtml(`${app.webUrl}${code ? `?code=${encodeURIComponent(code)}` : ''}`)}">PC·웹 브라우저에서 참여하기</a>`
+          : ''
+      }
     </div>
   </section>
   <ol class="steps">

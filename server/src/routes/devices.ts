@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
+import { deleteCookie, setCookie } from 'hono/cookie';
+import type { Context } from 'hono';
 import type { AppEnv, DeviceRow } from '../types';
 import { newId, normalizeCode, randomCode, randomToken, sha256 } from '../lib/crypto';
-import { badRequest, conflict, notFound, now, readJson, reqStr } from '../lib/http';
+import { ApiError, badRequest, conflict, notFound, now, readJson, reqStr } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
-import { requireDevice } from '../middleware/auth';
+import { WEB_COOKIE, WEB_HEADER, requireDevice, webToken } from '../middleware/auth';
 
 const TRANSFER_CODE_MINUTES = 10;
 
@@ -141,5 +143,93 @@ devices.delete('/push-token', requireDevice, async (c) => {
   const body = await readJson(c);
   const token = reqStr(body, 'token', { max: 4096 });
   await c.env.DB.prepare('DELETE FROM push_tokens WHERE token = ? AND device_id = ?').bind(token, c.var.device.id).run();
+  return c.json({ ok: true });
+});
+
+// ── 웹 버전 (한지붕 메모) ─────────────────────────────────
+// 브라우저 하나 = 기기 계정 하나 = 메모집에서는 새 멤버 한 명 (폰과 따로, 초대코드 + 방장 승인으로 참여).
+// 토큰은 응답 본문에 주지 않고 httpOnly 쿠키로만 심는다 (사파리가 7일 뒤 지우는 브라우저 저장소 대신,
+// 웹페이지 코드가 읽을 수 없어 훔쳐 가기도 어렵다). 쿠키는 /onehouse/memo 아래에서만 오간다.
+
+const WEB_COOKIE_DAYS = 400;
+
+function cookiePath(c: Context<AppEnv>) {
+  return c.req.header('x-onehouse-base') || '/';
+}
+
+function setWebCookie(c: Context<AppEnv>, token: string) {
+  setCookie(c, WEB_COOKIE, token, {
+    path: cookiePath(c),
+    httpOnly: true,
+    secure: true,
+    sameSite: 'Lax',
+    maxAge: WEB_COOKIE_DAYS * 24 * 60 * 60,
+  });
+}
+
+function requireWebHeader(c: Context<AppEnv>) {
+  if (c.req.header(WEB_HEADER) !== '1') throw badRequest('web_only', '웹 버전에서만 쓰는 주소예요.');
+}
+
+/** 웹을 열 때마다: 쿠키가 있으면 그 기기 계정을 이어 쓰고(쿠키 기한 연장), 없으면 새로 만든다 */
+devices.post('/web-session', async (c) => {
+  requireWebHeader(c);
+  const token = webToken(c);
+  if (token) {
+    const device = await c.env.DB.prepare('SELECT * FROM devices WHERE token_hash = ?')
+      .bind(await sha256(token))
+      .first<DeviceRow>();
+    if (device) {
+      await c.env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').bind(now(), device.id).run();
+      setWebCookie(c, token);
+      return c.json({ device_id: device.id, created: false });
+    }
+  }
+  await rateLimit(c, 'web-session', 30, 3600);
+  const id = newId();
+  const fresh = randomToken();
+  const ts = now();
+  // 웹에는 설치 키가 없다 → 아무도 모르는 무작위 값 (설치 키로 되살리기 불가)
+  await c.env.DB.prepare(
+    'INSERT INTO devices (id, install_key_hash, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(id, await sha256(`web:${randomToken()}`), await sha256(fresh), ts, ts)
+    .run();
+  setWebCookie(c, fresh);
+  return c.json({ device_id: id, created: true }, 201);
+});
+
+/**
+ * 이 브라우저 연결 끊기: 참여한 메모집(참여 요청 포함)에서 모두 나가고, 토큰을 무효로 하고, 쿠키를 지운다.
+ * 방장인 메모집이 있으면 막는다 (방장을 넘기거나 메모집을 삭제한 뒤에).
+ */
+devices.post('/web-logout', requireDevice, async (c) => {
+  requireWebHeader(c);
+  const device = c.var.device;
+  const { results: owned } = await c.env.DB.prepare(
+    `SELECT l.name FROM ledger_members m JOIN ledgers l ON l.id = m.ledger_id
+     WHERE m.device_id = ? AND m.role = 'owner' AND m.status = 'approved' AND l.deleted_at IS NULL`,
+  )
+    .bind(device.id)
+    .all<{ name: string }>();
+  if (owned.length > 0) {
+    const names = owned.map((r) => `'${r.name}'`).join(', ');
+    throw new ApiError(
+      409,
+      'owner_cannot_disconnect',
+      `${names} 메모집의 방장이라 연결을 끊을 수 없어요. 방장을 넘기거나 메모집을 삭제한 뒤 다시 시도해 주세요.`,
+      { owned: owned.map((r) => r.name) },
+    );
+  }
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE ledger_members SET status = 'left', role = 'member' WHERE device_id = ? AND status IN ('approved', 'pending')",
+    ).bind(device.id),
+    c.env.DB.prepare('DELETE FROM push_tokens WHERE device_id = ?').bind(device.id),
+    c.env.DB.prepare('DELETE FROM device_transfer_codes WHERE device_id = ?').bind(device.id),
+    // 토큰을 아무도 모르는 값으로 바꿔서 이 쿠키로는 다시 들어올 수 없게
+    c.env.DB.prepare('UPDATE devices SET token_hash = ? WHERE id = ?').bind(await sha256(`gone:${randomToken()}`), device.id),
+  ]);
+  deleteCookie(c, WEB_COOKIE, { path: cookiePath(c), secure: true });
   return c.json({ ok: true });
 });
