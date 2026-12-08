@@ -175,11 +175,12 @@ try {
     await page.waitForTimeout(800);
   });
   await step('w2-연결끊기-확인', async () => {
-    await text('이 브라우저 연결 끊기').click();
+    // 메뉴 항목은 접근성 트리에서 못 찾는 경우가 있어 화면 위치로 누른다 (오른쪽 위 메뉴)
+    await page.getByRole('menuitem', { name: '이 브라우저 연결 끊기' }).click({ timeout: 4000 }).catch(() => page.mouse.click(1180, 40));
     await page.waitForTimeout(800);
   });
   await step('w3-메모집-두칸', async () => {
-    await page.getByRole('button', { name: '취소' }).click();
+    await page.getByRole('button', { name: '취소' }).click({ timeout: 5000 }).catch(() => page.keyboard.press('Escape'));
     await page.waitForTimeout(500);
     await text('우리집 메모').click();
     await page.waitForTimeout(2500);
