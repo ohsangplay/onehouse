@@ -1,5 +1,7 @@
 export type Env = {
   DB: D1Database;
+  /** 정적 파일 (public/): 한지붕 메모 웹 버전 빌드가 public/_memo_web/ 에 들어 있다 */
+  ASSETS: Fetcher;
   /** 비워두면 브라우저에서 API를 못 쓴다 (운영). 로컬·CI 웹 미리보기에서만 "*" 등으로 설정 */
   ALLOW_WEB_ORIGINS?: string;
   /** 스토어 출시 후 채우면 안내 페이지 버튼이 링크로 바뀐다 */
