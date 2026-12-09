@@ -33,3 +33,4 @@ apps/*/.metadata
 e2e/node_modules/
 ci-out/
 server/public/onehouse/
+server/public/_memo_web/

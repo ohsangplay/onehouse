@@ -1,7 +1,7 @@
 name: Deploy API
 
 # server/ 가 바뀌어 main 에 올라오면 Cloudflare Workers + D1 로 배포한다.
-# 한지붕 메모 웹 버전도 같이 빌드해서 같은 Worker의 정적 파일로 올린다 → https://api.ohsangplay.com/onehouse/memo/web/
+# 한지붕 메모 웹 버전도 같이 빌드해서 같은 Worker의 정적 파일로 올린다 → https://1h-memo.ohsangplay.com/
 # 필요한 저장소 Secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 on:
   push:
@@ -52,12 +52,12 @@ jobs:
           bash scripts/flutter_platforms.sh apps/memo memo "한지붕 메모" web
           cd apps/memo
           flutter pub get
-          flutter build web --release --base-href /onehouse/memo/web/
-          mkdir -p ../../server/public/onehouse/memo
-          rm -rf ../../server/public/onehouse/memo/web
-          cp -r build/web ../../server/public/onehouse/memo/web
-          du -sh ../../server/public/onehouse/memo/web
-          ls ../../server/public/onehouse/memo/web | head -20
+          # 같은 주소의 /api 로 서버를 부른다 (쿠키가 그대로 붙음)
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-memo.ohsangplay.com/api
+          rm -rf ../../server/public/_memo_web
+          cp -r build/web ../../server/public/_memo_web
+          du -sh ../../server/public/_memo_web
+          ls ../../server/public/_memo_web | head -20
 
       - name: Deploy to Cloudflare
         id: deploy
@@ -139,12 +139,19 @@ jobs:
           [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/ledgers")" = "401" ] && r=yes || r=no
           check "토큰 없는 API 요청 → 401" $r
 
-          # 메모 웹 버전 (운영 주소로 확인: workers.dev에는 /onehouse 경로가 없음)
-          WEB=https://api.ohsangplay.com/onehouse/memo/web/
-          curl -s "$WEB" | grep -q 'main.dart.js\|flutter_bootstrap.js' && r=yes || r=no
-          check "메모 웹 버전 ($WEB)" $r
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://api.ohsangplay.com/onehouse/memo/devices/web-session")" = "400" ] && r=yes || r=no
-          check "웹 표시 없는 웹 세션 요청 → 400" $r
+          # 메모 웹 버전: https://1h-memo.ohsangplay.com (DNS 레코드가 아직 없으면 경고만)
+          WEB=https://1h-memo.ohsangplay.com/
+          if curl -s --max-time 15 "$WEB" | grep -q 'main.dart.js\|flutter_bootstrap.js'; then
+            echo "✓ 메모 웹 버전 ($WEB)"
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "${WEB}api/devices/web-session")" = "400" ] && r=yes || r=no
+            check "웹 표시 없는 웹 세션 요청 → 400" $r
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-onehouse-web: 1' "${WEB}api/devices/web-session")" = "201" ] && r=yes || r=no
+            check "웹 주소의 /api 로 웹 세션 만들기" $r
+          else
+            echo "⚠️ 메모 웹 버전 ($WEB) 이 아직 안 열려요. Cloudflare DNS에 1h-memo 레코드(프록시)가 있는지 확인"
+          fi
+          [ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.ohsangplay.com/onehouse/memo/web/")" = "301" ] && r=yes || r=no
+          check "예전 웹 주소 → 새 주소로 이동" $r
 
           curl -s -i -X OPTIONS -H 'Origin: https://example.com' -H 'Access-Control-Request-Method: POST' \
             -H 'Access-Control-Request-Headers: authorization,content-type' "$URL/ledgers" > preflight.txt

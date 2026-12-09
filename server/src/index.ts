@@ -117,8 +117,8 @@ app.get('/join', (c) => {
         colorSoft: '#F6E9E1',
         appStoreUrl: c.env.MEMO_APP_STORE_URL,
         playStoreUrl: c.env.MEMO_PLAY_STORE_URL,
-        // 웹 버전 (Workers assets: public/onehouse/memo/web)
-        webUrl: `${origin}${basePath(c)}/web/`,
+        // 웹 버전 (1h-memo.ohsangplay.com, 로컬·CI는 같은 서버의 /web/ 이 없어 운영 주소)
+        webUrl: `https://${MEMO_WEB_HOST}/`,
       };
   const pageUrl = `${origin}${basePath(c)}/join${url.search}`;
   return c.html(renderInvite(info, c.req.query('code'), nonce, pageUrl));
@@ -159,8 +159,36 @@ app.onError((err, c) => {
 /** wrangler.toml [triggers] crons와 같은 값 */
 const RECURRING_CRON = '5 15 * * *';
 
+/** 한지붕 메모 웹 버전 주소. 화면은 public/_memo_web/ 파일, API는 /api 아래 (메모 서버와 같은 코드) */
+const MEMO_WEB_HOST = '1h-memo.ohsangplay.com';
+const MEMO_WEB_FILES = '/_memo_web';
+const MEMO_WEB_API = /^\/api(?=\/|$)/;
+
+function memoWebHost(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> | Response {
+  const url = new URL(request.url);
+  const api = url.pathname.match(MEMO_WEB_API);
+  if (api) {
+    // /api/... → 메모 API (/notebooks …). 쿠키 경로·안내 페이지 링크는 /api 기준
+    url.pathname = url.pathname.slice(api[0].length) || '/';
+    const next = new Request(url.toString(), request);
+    next.headers.set(BASE_HEADER, api[0]);
+    return app.fetch(next, env, ctx);
+  }
+  // 나머지는 웹 화면 파일 (/ → index.html)
+  url.pathname = MEMO_WEB_FILES + url.pathname;
+  return env.ASSETS.fetch(new Request(url.toString(), request));
+}
+
 export default {
-  fetch: (request: Request, env: Env, ctx: ExecutionContext) => app.fetch(stripBasePath(request), env, ctx),
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => {
+    const url = new URL(request.url);
+    if (url.hostname === MEMO_WEB_HOST) return memoWebHost(request, env, ctx);
+    // 처음 열었던 웹 주소 → 새 주소로
+    if (/^\/onehouse\/memo\/web(\/|$)/.test(url.pathname)) {
+      return Response.redirect(`https://${MEMO_WEB_HOST}/${url.search}`, 301);
+    }
+    return app.fetch(stripBasePath(request), env, ctx);
+  },
   /**
    * 매일 한국 시간 0시 5분: 고정 지출·수입·할부 내역 만들기 (src/lib/recurring.ts)
    * 매일 한국 시간 새벽 4시: 지운 지 30일 지난 데이터 완전 삭제
