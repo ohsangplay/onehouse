@@ -94,6 +94,9 @@ app.get('/privacy', (c) => {
 app.get('/join', (c) => {
   const nonce = crypto.randomUUID().replace(/-/g, '');
   for (const [key, value] of Object.entries(inviteHeaders(nonce))) c.header(key, value);
+  // 바깥에서 보이는 주소 (서버 안에서는 /onehouse/<앱> 경로가 잘려 있다)
+  const url = new URL(c.req.url);
+  const origin = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ? url.origin : `https://${url.host}`;
   const info = basePath(c).endsWith('/budget')
     ? {
         name: '한지붕 가계부',
@@ -114,10 +117,9 @@ app.get('/join', (c) => {
         colorSoft: '#F6E9E1',
         appStoreUrl: c.env.MEMO_APP_STORE_URL,
         playStoreUrl: c.env.MEMO_PLAY_STORE_URL,
+        // 웹 버전 (Workers assets: public/onehouse/memo/web)
+        webUrl: `${origin}${basePath(c)}/web/`,
       };
-  // 바깥에서 보이는 주소 (서버 안에서는 /onehouse/<앱> 경로가 잘려 있다)
-  const url = new URL(c.req.url);
-  const origin = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ? url.origin : `https://${url.host}`;
   const pageUrl = `${origin}${basePath(c)}/join${url.search}`;
   return c.html(renderInvite(info, c.req.query('code'), nonce, pageUrl));
 });

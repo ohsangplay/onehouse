@@ -15,6 +15,8 @@ export type InviteApp = {
   colorSoft: string;
   appStoreUrl?: string;
   playStoreUrl?: string;
+  /** 웹 버전 주소 (있으면 "웹 브라우저에서 참여하기" 버튼, 코드는 ?code= 로 넘긴다) */
+  webUrl?: string;
 };
 
 function safeUrl(value: string | undefined): string | null {
@@ -125,6 +127,11 @@ button,.btn{font:inherit;cursor:pointer;border-radius:12px;text-decoration:none;
     <div class="stores">
       <a class="btn store" href="${escapeHtml(appStore ?? appStoreSearch)}" rel="noopener">App Store에서 설치</a>
       <a class="btn store" href="${escapeHtml(playStore)}" rel="noopener">Google Play에서 설치</a>
+      ${
+        app.webUrl
+          ? `<a class="btn store" id="web" href="${escapeHtml(`${app.webUrl}${code ? `?code=${encodeURIComponent(code)}` : ''}`)}">PC·웹 브라우저에서 참여하기</a>`
+          : ''
+      }
     </div>
   </section>
   <ol class="steps">
@@ -138,7 +145,15 @@ button,.btn{font:inherit;cursor:pointer;border-radius:12px;text-decoration:none;
 (function () {
   var ua = navigator.userAgent || '';
   var android = /Android/i.test(ua);
+  // 아이패드는 PC처럼 보이는 UA라 터치로 구분
+  var mobile = android || /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   var open = document.getElementById('open');
+  var web = document.getElementById('web');
+  // PC에서 열면 앱을 열 수 없으니 웹 버전으로 참여하기를 큰 버튼으로 (웹 버전이 있는 앱만)
+  if (web && !mobile) {
+    web.className = 'btn open';
+    open.hidden = true;
+  }
   var hint = document.getElementById('hint');
   var toast = document.getElementById('toast');
   function show(msg) {
@@ -155,7 +170,7 @@ button,.btn{font:inherit;cursor:pointer;border-radius:12px;text-decoration:none;
   // 앱이 없으면 스토어로 보낸다:
   //   Android: intent의 fallback이 Play 스토어
   //   iOS: 앱이 안 열리고 이 페이지에 그대로 있으면 잠시 뒤 App Store로 (열기 확인 창이 떠 있는 동안은 기다림)
-  if (${JSON.stringify(autoOpen)}) {
+  if (${JSON.stringify(autoOpen)} && (mobile || !web)) {
     var left = false;
     window.addEventListener('blur', function () { left = true; });
     window.addEventListener('pagehide', function () { left = true; });

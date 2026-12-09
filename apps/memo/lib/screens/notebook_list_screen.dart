@@ -29,6 +29,9 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   bool _pushRegistered = false;
   StreamSubscription<Map<String, dynamic>>? _pushSub;
   StreamSubscription<Uri>? _linkSub;
+
+  /// 웹: 초대 페이지의 "PC·웹 브라우저에서 참여하기"로 들어온 코드 (?code=). 처음 한 번만 참여 화면을 연다
+  String? _webInviteCode;
   String? _lastLinkCode;
   DateTime? _lastLinkAt;
 
@@ -52,6 +55,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       }
     });
     _listenInviteLinks();
+    _webInviteCode = kIsWeb ? Uri.base.queryParameters['code'] : null;
   }
 
   @override
@@ -122,6 +126,13 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         _notebooks = raw.map(SpaceSummary.fromJson).toList();
         _error = null;
       });
+      final webCode = _webInviteCode;
+      if (webCode != null && webCode.isNotEmpty) {
+        _webInviteCode = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _open(JoinScreen(services: _s.app, initialCode: webCode));
+        });
+      }
       // 앱이 꺼져 있다가 알림을 눌러 켜진 경우
       final pending = Push.takePendingOpen();
       if (pending != null) WidgetsBinding.instance.addPostFrameCallback((_) => _openFromPush(pending));
@@ -151,6 +162,35 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     try {
       await _s.api.post('/notebooks/${nb.id}/cancel-request');
       await _load();
+    } catch (e) {
+      if (mounted) showFailure(context, e);
+    }
+  }
+
+  /// 웹: 이 브라우저 연결 끊기 → 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모·초안도 지운다
+  Future<void> _disconnectWeb() async {
+    final ok = await confirmDialog(
+      context,
+      title: '이 브라우저 연결을 끊을까요?',
+      message: '이 브라우저로 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모도 지워요.\n'
+          '다시 쓰려면 초대코드로 참여를 요청하고 방장 승인을 받아야 해요.\n'
+          '(폰 앱에서 쓰는 메모집은 그대로예요)',
+      action: '연결 끊기',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    if (!requireOnline(context, _s.network)) return;
+    try {
+      await _s.app.session.disconnectWeb();
+      await _s.store.clearAll();
+      await _s.app.session.ensure();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() => _notebooks = null);
+      showMessage(context, '이 브라우저 연결을 끊었어요.');
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
     } catch (e) {
       if (mounted) showFailure(context, e);
     }
@@ -188,7 +228,8 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         privacyUrl: privacyUrl(app.api),
         onCreate: () => _guarded(CreateSpaceScreen(services: app)),
         onJoin: () => _guarded(JoinScreen(services: app)),
-        onTransfer: () => _guarded(TransferInScreen(services: app)),
+        // 웹은 브라우저마다 새 멤버로 참여한다 (기기 이전 없음)
+        onTransfer: kIsWeb ? null : () => _guarded(TransferInScreen(services: app)),
       );
     }
 
@@ -202,9 +243,11 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
               onRefresh: _load,
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: notebooks.length,
+                // 웹: 목록 맨 아래에 "이 브라우저 연결 끊기"
+                itemCount: notebooks.length + (kIsWeb ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
+                  if (i == notebooks.length) return _WebBrowserCard(onDisconnect: _disconnectWeb);
                   final nb = notebooks[i];
                   return nb.isPending
                       ? PendingCard(summary: nb, onRefresh: _load, onCancel: () => _cancelRequest(nb))
@@ -310,6 +353,61 @@ class _NotebookCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 웹: 이 브라우저로 쓰고 있다는 안내 + 연결 끊기 버튼 (메모집 목록 맨 아래)
+class _WebBrowserCard extends StatelessWidget {
+  const _WebBrowserCard({required this.onDisconnect});
+
+  final VoidCallback onDisconnect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.computer_outlined, color: AppColors.textSecondary),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('이 브라우저에서 쓰는 중', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  SizedBox(height: 2),
+                  Text(
+                    '공용 PC라면 다 쓴 뒤 연결을 끊어 주세요',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            OutlinedButton.icon(
+              onPressed: onDisconnect,
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('연결 끊기'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: const BorderSide(color: AppColors.danger),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                // 앱 테마의 버튼은 꽉 찬 폭이라 여기서는 글자 폭만큼
+                minimumSize: const Size(0, 40),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
         ),
       ),
     );

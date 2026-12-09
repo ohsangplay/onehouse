@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # 태블릿 화면 작업 브랜치에 올리면 바로 찍는다
   push:
-    branches: [memo-tablet]
+    branches: [memo-tablet, memo-web]
 
 permissions:
   contents: write
@@ -47,7 +47,11 @@ jobs:
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium > /dev/null
           mkdir -p ../out
-          OUT=../out node tablet-memo.mjs 2>&1 | tee ../out/capture.log
+          case "${GITHUB_REF_NAME}" in
+            memo-web) SCRIPT=web-memo.mjs ;;
+            *) SCRIPT=tablet-memo.mjs ;;
+          esac
+          OUT=../out node "$SCRIPT" 2>&1 | tee ../out/capture.log
       - name: 결과 올리기 (tablet-preview 브랜치)
         if: always()
         run: |

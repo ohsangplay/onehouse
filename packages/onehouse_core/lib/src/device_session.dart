@@ -9,8 +9,11 @@ import 'api_client.dart';
 /// - 설치 키: 최초 실행 때 만든 랜덤 값. iOS Keychain에 남아서 재설치 후에도 기존 계정에 다시 붙는다.
 /// - 기기 토큰: 서버가 발급. 모든 API 호출에 Bearer로 붙는다.
 class DeviceSession {
-  DeviceSession(this._api, {FlutterSecureStorage? storage})
+  DeviceSession(this._api, {FlutterSecureStorage? storage, this.webCookie = false})
       : _storage = storage ?? const FlutterSecureStorage();
+
+  /// 웹 버전: 브라우저 하나가 기기 계정 하나. 토큰은 서버가 httpOnly 쿠키로 심어서 앱은 모른다
+  final bool webCookie;
 
   static const _installKeyKey = 'install_key';
   static const _tokenKey = 'device_token';
@@ -20,6 +23,11 @@ class DeviceSession {
 
   /// 토큰을 준비한다. 없으면 설치 키로 복구하거나 새로 등록한다.
   Future<void> ensure() async {
+    if (webCookie) {
+      // 쿠키가 있으면 이어 쓰고, 없거나 끊긴 쿠키면 서버가 새 기기 계정을 만들어 심는다
+      await _api.post('/devices/web-session');
+      return;
+    }
     final token = await _storage.read(key: _tokenKey);
     if (token != null) {
       _api.token = token;
@@ -40,9 +48,15 @@ class DeviceSession {
 
   /// 서버가 401을 주면(다른 기기로 이전됨) 토큰을 지우고 다시 준비한다.
   Future<void> reset() async {
+    if (webCookie) return ensure();
     await _storage.delete(key: _tokenKey);
     _api.token = null;
     await ensure();
+  }
+
+  /// 웹: 이 브라우저 연결 끊기 (참여한 메모집에서 모두 나가고 쿠키를 지운다). 방장이면 409
+  Future<void> disconnectWeb() async {
+    await _api.post('/devices/web-logout');
   }
 
   /// 새 폰에서 기기 이전 코드를 입력했을 때
