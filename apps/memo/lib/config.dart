@@ -13,7 +13,10 @@ class AppConfig {
   /// 웹(PC)에서 "폰 앱으로 로그인"(QR·로그인 번호)을 보여 줄지.
   /// 폰 앱 1.0.4(💻 PC 로그인)가 스토어에 나오기 전까지 운영 웹 빌드는 false로 둔다 (deploy.yml).
   /// false면 웹은 예전처럼 초대코드 참여·새 메모집만 보인다. 서버 기능은 켜져 있어 TestFlight 앱으로 시험할 수 있다
-  static const webPcLogin = bool.fromEnvironment('WEB_PC_LOGIN', defaultValue: true);
+  static const _webPcLoginBuild = bool.fromEnvironment('WEB_PC_LOGIN', defaultValue: true);
+
+  /// 꺼 둔 동안에도 주소에 ?pc=1 을 붙이면 보인다 (TestFlight 시험·앱 심사용: https://1h-memo.ohsangplay.com/?pc=1)
+  static final webPcLogin = _webPcLoginBuild || Uri.base.queryParameters['pc'] == '1';
 
   /// 고치는 걸 멈추고 이만큼 지나면 자동 저장
   static const autosaveDelay = Duration(milliseconds: 2500);
