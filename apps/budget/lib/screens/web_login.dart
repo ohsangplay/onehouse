@@ -286,7 +286,7 @@ class WebStartView extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(color: BudgetColors.primarySoft, borderRadius: BorderRadius.circular(20)),
-          child: const Text(
+          child: Text(
             webPcLogin
                 ? '공용 PC라면 다 쓰고 나서 꼭 로그아웃해 주세요. 폰 앱의 "PC 로그인"에서 로그인된 PC를 언제든 로그아웃시킬 수 있어요.'
                 : '공용 PC라면 다 쓴 뒤 목록 아래 "연결 끊기"를 눌러 주세요.',
