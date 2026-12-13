@@ -238,7 +238,11 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
             maxLength: 6,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: const TextStyle(fontSize: 30, letterSpacing: 10, fontWeight: FontWeight.w700),
-            decoration: const InputDecoration(hintText: '000000', counterText: ''),
+            decoration: const InputDecoration(
+              hintText: '000000',
+              hintStyle: TextStyle(color: Color(0xFFD5D9DE)),
+              counterText: '',
+            ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submitCode(),
           ),
