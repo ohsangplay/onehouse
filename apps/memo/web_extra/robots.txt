@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Allow: /api/privacy
+Disallow: /api/
+
+Sitemap: https://1h-memo.ohsangplay.com/sitemap.xml

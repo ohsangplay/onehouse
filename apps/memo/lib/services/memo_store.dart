@@ -123,6 +123,11 @@ class MemoStore {
     return _prefs.getKeys().where((k) => k.startsWith(prefix)).map((k) => k.substring(prefix.length)).toSet();
   }
 
+  // ── 한 번만 보여 주는 안내 (widgets/use_elsewhere.dart). 값: 처음 보인 날 (YYYY-MM-DD)
+  String? tipSeen(String id) => _prefs.getString('tip_seen:$id');
+
+  Future<void> markTipSeen(String id, String day) => _prefs.setString('tip_seen:$id', day);
+
   // ── 오프라인 체크
   List<PendingCheck> pendingChecks() => ((_read(_checksKey) as List<dynamic>?) ?? const [])
       .map((e) => PendingCheck.fromJson(e as Map<String, dynamic>))

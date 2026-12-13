@@ -15,6 +15,7 @@ import '../utils/time.dart';
 import '../widgets/memo_doc_editor.dart';
 import '../widgets/memo_links.dart';
 import '../widgets/offline_banner.dart';
+import '../widgets/use_elsewhere.dart';
 import '../widgets/report_memo.dart';
 import '../widgets/viewers_bar.dart';
 import 'conflict_screen.dart';
@@ -72,6 +73,10 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
   Timer? _presence;
 
   MemoServices get _s => widget.services;
+
+  /// PC 웹·AI 비서 안내 (기기마다 한 번씩, widgets/use_elsewhere.dart)
+  UseTip? _tip;
+  bool _tipPicked = false;
   NetworkStatus get _network => _s.network;
   String get _nb => widget.notebook.id;
   String get _base => '/notebooks/$_nb/memos';
@@ -602,6 +607,12 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
     final memo = _memo;
     final editable = _editable;
     final canSave = _network.online && _dirty && !_saving && !_isEmptyNew;
+    // 쓸 수 있는 메모가 처음 열렸을 때 한 번 고른다 (고르면 "봤음"으로 남아 다시 안 나온다)
+    final ready = !(_loading && memo == null && _memoId != null) && _loadError == null;
+    if (!_tipPicked && editable && ready) {
+      _tipPicked = true;
+      _tip = pickUseTip(_s);
+    }
 
     return PopScope(
       canPop: false,
@@ -677,6 +688,8 @@ class _TextMemoScreenState extends State<TextMemoScreen> with WidgetsBindingObse
                                 contentPadding: EdgeInsets.symmetric(vertical: 8),
                               ),
                             ),
+                            if (_tip != null)
+                              UseTipCard(tip: _tip!, services: _s, onClose: () => setState(() => _tip = null)),
                             if (memo != null)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
