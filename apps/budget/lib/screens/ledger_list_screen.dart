@@ -12,6 +12,8 @@ import '../config.dart';
 import '../services/push.dart';
 import '../widgets/ad_banner.dart';
 import 'ledger_home_screen.dart';
+import 'pc_login_screen.dart';
+import 'web_login.dart';
 
 class LedgerListScreen extends StatefulWidget {
   const LedgerListScreen({super.key, required this.services});
@@ -33,6 +35,9 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
   /// 링크로 받은 초대 코드: 목록을 처음 불러온 뒤(첫 화면이 자리 잡은 뒤)에 참여 화면을 연다
   String? _pendingInviteCode;
 
+  /// 넓은 화면(PC 웹)에서 오른쪽에 열어 둔 가계부
+  String? _selectedId;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +52,9 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
       }
     });
     _listenInviteLinks();
+    // 웹: 초대 페이지의 "PC·웹 브라우저에서 참여하기" → 1h-budget.ohsangplay.com/?code=…
+    final webCode = webUi ? Uri.base.queryParameters['code']?.trim() : null;
+    if (webCode != null && webCode.isNotEmpty) _pendingInviteCode = webCode;
   }
 
   @override
@@ -56,8 +64,12 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
     super.dispose();
   }
 
-  /// 알림을 눌렀을 때: 참여 요청 → 그 가계부의 멤버 관리, 그 밖(승인·내역) → 그 가계부
+  /// 알림을 눌렀을 때: 참여 요청 → 그 가계부의 멤버 관리, 그 밖(승인·내역) → 그 가계부, 새 PC 로그인 → PC 로그인
   Future<void> _openFromPush(Map<String, dynamic> data) async {
+    if (data['type'] == 'web_login') {
+      if (mounted) _open(PcLoginScreen(services: widget.services));
+      return;
+    }
     final spaceId = data['space_id'] as String?;
     if (spaceId == null) return;
     await _load();
@@ -95,6 +107,17 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
   }
 
   void _onLink(Uri uri) {
+    // 폰 카메라로 PC 화면의 QR을 찍어 앱이 열린 경우: onehouse-budget://pc-login?r=…
+    if (uri.scheme == inviteScheme && uri.host == 'pc-login' && !kIsWeb) {
+      final id = uri.queryParameters['r'];
+      if (id == null || id.isEmpty) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        _open(PcLoginScreen(services: widget.services, approveId: id));
+      });
+      return;
+    }
     if (uri.scheme != inviteScheme || uri.host != 'join') return;
     final code = uri.queryParameters['code']?.trim();
     if (code == null || code.isEmpty) return;
@@ -166,6 +189,58 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
     if (changed == true) await _load();
   }
 
+  /// 웹: 폰 앱 계정으로 로그인됐을 때 → 폰 계정의 가계부로 다시 불러온다
+  Future<void> _afterWebLogin() async {
+    await widget.services.session.ensure();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() {
+      _ledgers = null;
+      _selectedId = null;
+    });
+    showMessage(context, '폰 앱 계정으로 로그인했어요.');
+    await _load();
+  }
+
+  /// 웹: 이 브라우저로 가계부가 있을 때 "폰 앱으로 로그인"
+  Future<void> _webLogin() async {
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => WebLoginScreen(services: widget.services)),
+    );
+    if (ok == true) await _afterWebLogin();
+  }
+
+  /// 웹: 폰 계정으로 로그인한 PC면 로그아웃, 따로 참여한 브라우저면 참여한 가계부에서 모두 나가기
+  Future<void> _disconnectWeb() async {
+    final linked = widget.services.session.webLinked;
+    final ok = await confirmDialog(
+      context,
+      title: linked ? '이 PC에서 로그아웃할까요?' : '이 브라우저 연결을 끊을까요?',
+      message: linked
+          ? '가계부는 폰 앱에 그대로 있어요. 다시 쓰려면 폰 앱으로 로그인하면 돼요.'
+          : '이 브라우저로 참여한 가계부에서 모두 나가요.\n'
+              '다시 쓰려면 초대코드로 참여를 요청하고 방장 승인을 받아야 해요.\n'
+              '(폰 앱에서 쓰는 가계부는 그대로예요)',
+      action: linked ? '로그아웃' : '연결 끊기',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await widget.services.session.disconnectWeb();
+      await widget.services.session.ensure();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      setState(() {
+        _ledgers = null;
+        _selectedId = null;
+      });
+      showMessage(context, linked ? '이 PC에서 로그아웃했어요.' : '이 브라우저 연결을 끊었어요.');
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _cancelRequest(LedgerSummary ledger) async {
     try {
       await widget.services.api.post('/ledgers/${ledger.id}/cancel-request');
@@ -174,6 +249,128 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
       if (!mounted) return;
       showError(context, e);
     }
+  }
+
+  /// PC 웹 넓은 화면: 왼쪽 가계부 목록, 오른쪽 고른 가계부
+  Widget _wide(List<LedgerSummary> ledgers) {
+    final services = widget.services;
+    final open = ledgers.where((l) => !l.isPending).toList();
+    var selected = open.where((l) => l.id == _selectedId).firstOrNull;
+    selected ??= open.firstOrNull;
+    return Scaffold(
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            width: 280,
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(right: BorderSide(color: AppColors.divider)),
+            ),
+            child: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Text('내 가계부', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: [
+                        for (final l in ledgers)
+                          l.isPending
+                              ? Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: PendingCard(
+                                    summary: l.toSpaceSummary(),
+                                    onRefresh: _load,
+                                    onCancel: () => _cancelRequest(l),
+                                  ),
+                                )
+                              : _SideItem(
+                                  ledger: l,
+                                  selected: l.id == selected?.id,
+                                  onTap: () => setState(() => _selectedId = l.id),
+                                ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _open(JoinScreen(services: services)),
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                            child: const Text('코드로 참여'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _open(CreateSpaceScreen(services: services)),
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+                            child: const Text('새 가계부'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: AppColors.divider),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          services.session.webLinked ? Icons.phonelink_lock_outlined : Icons.computer_outlined,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            services.session.webLinked ? '폰 앱 계정으로 로그인됨' : '이 브라우저에서 쓰는 중',
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        if (!services.session.webLinked)
+                          IconButton(
+                            tooltip: '폰 앱으로 로그인',
+                            onPressed: _webLogin,
+                            icon: const Icon(Icons.qr_code_2, size: 20),
+                          ),
+                        TextButton(
+                          onPressed: _disconnectWeb,
+                          style: TextButton.styleFrom(foregroundColor: AppColors.danger, minimumSize: const Size(0, 40)),
+                          child: Text(services.session.webLinked ? '로그아웃' : '연결 끊기'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: selected == null
+                ? const Center(
+                    child: Text('참여 승인을 기다리는 중이에요',
+                        style: TextStyle(fontSize: 15, color: AppColors.textSecondary)),
+                  )
+                : LedgerHomeScreen(
+                    key: ValueKey(selected.id),
+                    services: services,
+                    ledger: selected,
+                    embedded: true,
+                    onChanged: _load,
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -191,6 +388,16 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
       );
     }
 
+    if (ledgers.isEmpty && webUi) {
+      return WebStartView(
+        services: services,
+        privacyUrl: privacyUrl(services.api),
+        onLoggedIn: _afterWebLogin,
+        onJoin: () => _open(JoinScreen(services: services)),
+        onCreate: () => _open(CreateSpaceScreen(services: services)),
+      );
+    }
+
     if (ledgers.isEmpty) {
       return StartView(
         space: services.space,
@@ -201,18 +408,36 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
       );
     }
 
+    if (webUi && MediaQuery.sizeOf(context).width >= 1000) return _wide(ledgers);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('내 가계부'),
         centerTitle: false,
+        actions: [
+          // 폰: PC(웹)를 이 폰 계정으로 로그인시키기
+          if (!kIsWeb)
+            IconButton(
+              tooltip: 'PC 로그인',
+              icon: const Icon(Icons.computer_outlined),
+              onPressed: () => _open(PcLoginScreen(services: services)),
+            ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView.separated(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          itemCount: ledgers.length,
+          itemCount: ledgers.length + (webUi ? 1 : 0),
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, i) {
+            if (i == ledgers.length) {
+              return _WebBrowserCard(
+                linked: services.session.webLinked,
+                onDisconnect: _disconnectWeb,
+                onPhoneLogin: _webLogin,
+              );
+            }
             final ledger = ledgers[i];
             return ledger.isPending
                 ? PendingCard(
@@ -252,6 +477,113 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
             ),
           ),
           const AdBanner(),
+        ],
+      ),
+    );
+  }
+}
+
+/// PC 웹 왼쪽 목록의 가계부 한 줄
+class _SideItem extends StatelessWidget {
+  const _SideItem({required this.ledger, required this.selected, required this.onTap});
+
+  final LedgerSummary ledger;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final pending = ledger.pendingCount ?? 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Material(
+        color: selected ? softOf(primary) : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ledger.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, fontWeight: selected ? FontWeight.w700 : FontWeight.w500),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '이번 달 지출 ${won(ledger.monthExpense ?? 0)}${pending > 0 ? ' · 요청 $pending건' : ''}',
+                  style: TextStyle(fontSize: 12, color: selected ? primary : AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 웹(좁은 화면): 목록 맨 아래 안내 + 폰 앱으로 로그인·로그아웃
+class _WebBrowserCard extends StatelessWidget {
+  const _WebBrowserCard({required this.linked, required this.onDisconnect, required this.onPhoneLogin});
+
+  final bool linked;
+  final VoidCallback onDisconnect;
+  final VoidCallback onPhoneLogin;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+    );
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 12,
+        spacing: 12,
+        children: [
+          Text(
+            linked ? '폰 앱 계정으로 로그인됨 · 공용 PC라면 다 쓴 뒤 로그아웃해 주세요' : '이 브라우저에서 쓰는 중',
+            style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!linked) ...[
+                FilledButton.icon(
+                  onPressed: onPhoneLogin,
+                  icon: const Icon(Icons.qr_code_2, size: 18),
+                  label: const Text('폰 앱으로 로그인'),
+                  style: small,
+                ),
+                const SizedBox(width: 8),
+              ],
+              OutlinedButton.icon(
+                onPressed: onDisconnect,
+                icon: const Icon(Icons.logout, size: 18),
+                label: Text(linked ? '로그아웃' : '연결 끊기'),
+                style: small.merge(OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.danger,
+                  side: const BorderSide(color: AppColors.danger),
+                )),
+              ),
+            ],
+          ),
         ],
       ),
     );

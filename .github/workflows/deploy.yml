@@ -9,6 +9,7 @@ on:
     paths:
       - 'server/**'
       - 'apps/memo/**'
+      - 'apps/budget/**'
       - 'packages/onehouse_core/**'
       - 'scripts/flutter_platforms.sh'
       - '.github/workflows/deploy.yml'
@@ -58,6 +59,18 @@ jobs:
           cp -r build/web ../../server/public/_memo_web
           du -sh ../../server/public/_memo_web
           ls ../../server/public/_memo_web | head -20
+
+      # 한지붕 가계부 웹 버전 (1h-budget.ohsangplay.com)
+      - name: 가계부 웹 빌드
+        run: |
+          set -eo pipefail
+          bash scripts/flutter_platforms.sh apps/budget budget "한지붕 가계부" web
+          cd apps/budget
+          flutter pub get
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-budget.ohsangplay.com/api
+          rm -rf ../../server/public/_budget_web
+          cp -r build/web ../../server/public/_budget_web
+          du -sh ../../server/public/_budget_web
 
       - name: Deploy to Cloudflare
         id: deploy
@@ -149,6 +162,15 @@ jobs:
             check "웹 주소의 /api 로 웹 세션 만들기" $r
           else
             echo "⚠️ 메모 웹 버전 ($WEB) 이 아직 안 열려요. Cloudflare DNS에 1h-memo 레코드(프록시)가 있는지 확인"
+          fi
+          # 가계부 웹 버전: https://1h-budget.ohsangplay.com (DNS 레코드가 아직 없으면 경고만)
+          BWEB=https://1h-budget.ohsangplay.com/
+          if curl -s --max-time 15 "$BWEB" | grep -q 'main.dart.js\|flutter_bootstrap.js'; then
+            echo "✓ 가계부 웹 버전 ($BWEB)"
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-onehouse-web: 1' "${BWEB}api/devices/web-session")" = "201" ] && r=yes || r=no
+            check "가계부 웹 주소의 /api 로 웹 세션 만들기" $r
+          else
+            echo "⚠️ 가계부 웹 버전 ($BWEB) 이 아직 안 열려요. Cloudflare DNS에 1h-budget 레코드(프록시)가 있는지 확인"
           fi
           [ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.ohsangplay.com/onehouse/memo/web/")" = "301" ] && r=yes || r=no
           check "예전 웹 주소 → 새 주소로 이동" $r

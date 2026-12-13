@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:onehouse_core/onehouse_core.dart';
@@ -18,8 +19,11 @@ void main() {
   Ads.init();
   // 푸시 알림 (Firebase 설정이 들어간 빌드에서만)
   Push.init();
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl);
-  final services = AppServices(api: api, session: DeviceSession(api), space: budgetSpace);
+  // 웹 버전(운영 1h-budget.ohsangplay.com): 같은 주소의 /api 에서 서버가 심은 쿠키로 인증.
+  // CI·로컬 웹 미리보기(E2E)는 서버 주소가 달라 쿠키를 못 쓰니 앱처럼 토큰을 쓴다
+  const webCookie = kIsWeb && !_e2e;
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: webCookie);
+  final services = AppServices(api: api, session: DeviceSession(api, webCookie: webCookie), space: budgetSpace);
   runApp(BudgetApp(services: services));
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
@@ -29,3 +30,7 @@ const budgetSpace = SpaceConfig(
 
 /// 초대 링크가 앱을 여는 주소: onehouse-budget://join?code=XXXX-XXXX (scripts/flutter_platforms.sh가 등록)
 const inviteScheme = 'onehouse-budget';
+
+/// 웹 버전 화면(PC 첫 화면·왼쪽 목록·로그인/로그아웃)을 쓰는지.
+/// CI 앱 화면 테스트·스토어 스크린샷(E2E)은 웹으로 돌려도 폰 앱 화면 그대로, WEB_UI를 켜면 웹 화면
+const webUi = kIsWeb && (!bool.fromEnvironment('E2E') || bool.fromEnvironment('WEB_UI'));

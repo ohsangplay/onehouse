@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
 import '../api/budget_api.dart';
+import '../config.dart';
 import '../models/category.dart';
 import '../models/ledger_summary.dart';
 import '../models/transaction.dart';
@@ -19,10 +20,20 @@ import 'transaction_edit_screen.dart';
 
 /// 월별 내역: 목록·달력 보기, 카테고리 필터, 내역 추가·고치기
 class LedgerHomeScreen extends StatefulWidget {
-  const LedgerHomeScreen({super.key, required this.services, required this.ledger});
+  const LedgerHomeScreen({
+    super.key,
+    required this.services,
+    required this.ledger,
+    this.embedded = false,
+    this.onChanged,
+  });
 
   final AppServices services;
   final LedgerSummary ledger;
+
+  /// PC 웹 넓은 화면: 목록 옆에 붙어 있는 화면 (화면 이동 없음). 바뀌면 [onChanged]로 목록을 새로 고친다
+  final bool embedded;
+  final VoidCallback? onChanged;
 
   @override
   State<LedgerHomeScreen> createState() => _LedgerHomeScreenState();
@@ -52,6 +63,24 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
   StreamSubscription<Map<String, dynamic>>? _pushSub;
 
   bool get _manager => isManager(_role);
+
+  /// 넓은 화면은 처음에 달력으로
+  bool _wideDefaulted = false;
+
+  /// 바뀐 게 있으면: 목록으로 돌아갈 때 알리거나(앱), 옆 목록을 바로 새로 고친다(PC 웹)
+  void _markChanged() {
+    _changed = true;
+    if (widget.embedded) widget.onChanged?.call();
+  }
+
+  /// 이 화면을 닫고 목록으로 (PC 웹은 목록만 새로 고침)
+  void _leave() {
+    if (widget.embedded) {
+      widget.onChanged?.call();
+    } else {
+      Navigator.of(context).pop(true);
+    }
+  }
 
   @override
   void initState() {
@@ -115,7 +144,7 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
     if (e is ApiException && (e.isForbidden || e.status == 404)) {
       if (mounted) {
         showMessage(context, '이 가계부에 더 이상 접근할 수 없어요.');
-        Navigator.of(context).pop(true);
+        _leave();
       }
       return true;
     }
@@ -181,7 +210,7 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
       ),
     );
     if (saved == true) {
-      _changed = true;
+      _markChanged();
       await _loadAll();
     }
   }
@@ -201,7 +230,7 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
       ),
     );
     if (changed == true) {
-      _changed = true;
+      _markChanged();
       await _loadAll();
       return true;
     }
@@ -259,24 +288,32 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
     );
     if (!mounted) return;
     if (result == true) {
-      Navigator.of(context).pop(true);
+      _leave();
       return;
     }
-    _changed = true;
+    _markChanged();
     await _loadAll();
   }
 
   @override
   Widget build(BuildContext context) {
+    // 넓은 화면 배치는 PC 웹에서만 (폰·태블릿 앱은 그대로)
+    final wide = webUi && MediaQuery.sizeOf(context).width >= (widget.embedded ? 1180 : 900);
+    if (wide && !_wideDefaulted) {
+      _wideDefaulted = true;
+      _calendar = true;
+    }
+    if (wide) return _wideScaffold();
     final data = _data;
     return PopScope(
-      canPop: false,
+      canPop: widget.embedded,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) Navigator.of(context).pop(_changed);
       },
       child: Scaffold(
         appBar: AppBar(
           title: Text(_name),
+          automaticallyImplyLeading: !widget.embedded,
           actions: [
             IconButton(
               tooltip: '고정·할부',
@@ -331,6 +368,140 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// PC 넓은 화면: 왼쪽 달력(또는 목록), 오른쪽 빠른 입력과 고른 날의 내역
+  Widget _wideScaffold() {
+    final data = _data;
+    final selected = _selectedDay;
+    final dayItems =
+        data == null || selected == null ? const <Txn>[] : data.items.where((t) => t.spentAt == selected).toList();
+    final today = todayKst();
+    final quickDate = selected ?? (monthKey(today) == _month ? today : parseDate('$_month-01'));
+    final buttonStyle = OutlinedButton.styleFrom(
+      minimumSize: const Size(0, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_name, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        automaticallyImplyLeading: !widget.embedded,
+        centerTitle: false,
+        toolbarHeight: 68,
+        actions: [
+          OutlinedButton.icon(
+            onPressed: () => _openRecurring(context),
+            icon: const Icon(Icons.event_repeat, size: 18),
+            label: const Text('고정·할부'),
+            style: buttonStyle,
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined, size: 18),
+            label: const Text('멤버·설정'),
+            style: buttonStyle,
+          ),
+          const SizedBox(width: 20),
+        ],
+      ),
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: _loadAll,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 12, 32),
+                children: [
+                  _MonthBar(
+                    month: _month,
+                    calendar: _calendar,
+                    onPrev: () => _moveMonth(-1),
+                    onNext: () => _moveMonth(1),
+                    onView: (v) => setState(() => _calendar = v),
+                  ),
+                  const SizedBox(height: 4),
+                  FilterBar(
+                    selection: _filter,
+                    categories: _categories,
+                    onOpen: _openFilter,
+                    onRemove: (id) => _applyFilter(_filter.without(id)),
+                  ),
+                  const SizedBox(height: 12),
+                  if (data == null && _error == null)
+                    const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator())),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Center(
+                        child: TextButton(
+                            onPressed: _loadMonth, child: Text('$_error\n다시 시도', textAlign: TextAlign.center)),
+                      ),
+                    ),
+                  if (data != null) ...[
+                    _SummaryCard(data: data, filtered: !_filter.isEmpty, current: _month == currentMonth()),
+                    const SizedBox(height: 16),
+                    if (_calendar)
+                      _CalendarGrid(
+                        month: _month,
+                        totals: data.dailyTotals(),
+                        selected: selected,
+                        today: today,
+                        cellHeight: 76,
+                        onSelect: (d) => setState(() => _selectedDay = d),
+                      )
+                    else
+                      ..._listView(data),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 380,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 8, 24, 32),
+              children: [
+                _QuickAdd(
+                  api: _api,
+                  categories: _categories,
+                  date: quickDate,
+                  onSaved: (date) async {
+                    _markChanged();
+                    setState(() => _selectedDay = date);
+                    if (monthKey(date) != _month) {
+                      setState(() {
+                        _month = monthKey(date);
+                        _data = null;
+                      });
+                    }
+                    await _loadMonth();
+                  },
+                  onMore: () => _edit(),
+                ),
+                if (_calendar && data != null) ...[
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: Text(
+                      selected == null ? '날짜를 고르면 그날 내역이 보여요' : dayHeading(selected),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (selected != null)
+                    if (dayItems.isEmpty)
+                      const _Empty(text: '이날 내역이 없어요', compact: true)
+                    else
+                      _TxnGroup(items: dayItems, onTap: (t) => _edit(existing: t)),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -615,7 +786,11 @@ class _CalendarGrid extends StatelessWidget {
     required this.selected,
     required this.today,
     required this.onSelect,
+    this.cellHeight = 56,
   });
+
+  /// 날짜 칸 높이 (PC 넓은 화면은 더 크게)
+  final double cellHeight;
 
   final String month;
   final Map<int, (int, int)> totals;
@@ -663,7 +838,7 @@ class _CalendarGrid extends StatelessWidget {
                   Expanded(
                     child: Builder(builder: (context) {
                       final n = r * 7 + c - offset + 1;
-                      if (n < 1 || n > days) return const SizedBox(height: 56);
+                      if (n < 1 || n > days) return SizedBox(height: cellHeight);
                       final date = DateTime(first.year, first.month, n);
                       final (income, expense) = totals[n] ?? (0, 0);
                       final isSelected = selected == date;
@@ -677,7 +852,7 @@ class _CalendarGrid extends StatelessWidget {
                         child: GestureDetector(
                           onTap: () => onSelect(date),
                           child: Container(
-                            height: 56,
+                            height: cellHeight,
                             margin: const EdgeInsets.all(1.5),
                             decoration: BoxDecoration(
                               color: isSelected ? primary : null,
@@ -744,4 +919,199 @@ class _Empty extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// PC 넓은 화면의 빠른 입력: 지출·수입, 날짜, 카테고리, 금액, 메모 → Enter로 저장 (고정·할부는 "자세히 쓰기")
+class _QuickAdd extends StatefulWidget {
+  const _QuickAdd({
+    required this.api,
+    required this.categories,
+    required this.date,
+    required this.onSaved,
+    required this.onMore,
+  });
+
+  final BudgetApi api;
+  final List<Category> categories;
+  final DateTime date;
+  final Future<void> Function(DateTime date) onSaved;
+  final VoidCallback onMore;
+
+  @override
+  State<_QuickAdd> createState() => _QuickAddState();
+}
+
+class _QuickAddState extends State<_QuickAdd> {
+  final _amount = TextEditingController();
+  final _memo = TextEditingController();
+  final _amountFocus = FocusNode();
+  bool _income = false;
+  late DateTime _date = widget.date;
+  String? _categoryId;
+  bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant _QuickAdd old) {
+    super.didUpdateWidget(old);
+    // 달력에서 다른 날을 고르면 그날로
+    if (old.date != widget.date) _date = widget.date;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _memo.dispose();
+    _amountFocus.dispose();
+    super.dispose();
+  }
+
+  List<Category> get _usable => widget.categories.where((c) => c.usableFor(_income)).toList();
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null) setState(() => _date = picked);
+  }
+
+  Future<void> _save() async {
+    final amount = parseAmount(_amount.text);
+    if (amount <= 0 || _saving) {
+      if (amount <= 0) _amountFocus.requestFocus();
+      return;
+    }
+    setState(() => _saving = true);
+    final memo = _memo.text.trim();
+    try {
+      await widget.api.createTxn({
+        'type': _income ? 'income' : 'expense',
+        'amount': amount,
+        'spent_at': dateKey(_date),
+        'category_id': _usable.any((c) => c.id == _categoryId) ? _categoryId : null,
+        'memo': memo.isEmpty ? null : memo,
+      });
+      if (!mounted) return;
+      _amount.clear();
+      _memo.clear();
+      _amountFocus.requestFocus();
+      await widget.onSaved(_date);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final usable = _usable;
+    final categoryValue = usable.any((c) => c.id == _categoryId) ? _categoryId : null;
+    Widget typeButton(String label, bool income) {
+      final on = _income == income;
+      return Expanded(
+        child: OutlinedButton(
+          onPressed: () => setState(() => _income = income),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 40),
+            backgroundColor: on ? (income ? AppColors.incomeBg : AppColors.expenseBg) : null,
+            foregroundColor: on ? (income ? AppColors.incomeFg : AppColors.expenseFg) : AppColors.textSecondary,
+            side: BorderSide(color: on ? Colors.transparent : AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: Text(label, style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Text('빠른 입력', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              Spacer(),
+              Text('Enter로 저장', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(children: [typeButton('지출', false), const SizedBox(width: 6), typeButton('수입', true)]),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  label: Text(dateLabel(_date), overflow: TextOverflow.ellipsis),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: AppColors.text,
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: '카테고리',
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String?>(
+                      value: categoryValue,
+                      isExpanded: true,
+                      items: [
+                        const DropdownMenuItem<String?>(value: null, child: Text('미분류')),
+                        for (final c in usable) DropdownMenuItem<String?>(value: c.id, child: Text(c.name)),
+                      ],
+                      onChanged: (v) => setState(() => _categoryId = v),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _amount,
+            focusNode: _amountFocus,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.right,
+            inputFormatters: [AmountFormatter()],
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            decoration: const InputDecoration(labelText: '금액', suffixText: '원'),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _memo,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: '메모', hintText: '어디에 썼나요?', counterText: ''),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                : const Text('저장'),
+          ),
+          TextButton(
+            onPressed: widget.onMore,
+            style: TextButton.styleFrom(foregroundColor: primary, minimumSize: const Size(0, 40)),
+            child: const Text('고정·할부로 쓰기 / 자세히 쓰기'),
+          ),
+        ],
+      ),
+    );
+  }
 }
