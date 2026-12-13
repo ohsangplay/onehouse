@@ -52,12 +52,12 @@ try {
 
   // ① 가계부 화면 맨 위 PC 안내 (기기마다 처음 한 번)
   await text('우리집 생활비').click();
-  await text('PC에서도 가계부를 써요').waitFor({ timeout: 15_000 });
+  await page.getByRole('group', { name: /PC에서도 가계부를 써요/ }).first().waitFor({ timeout: 15_000 });
   await shot('p1-tip-pc');
 
   // ② 자세히 → 폰 말고도 이렇게 써요
   await button('자세히').click();
-  await text('폰 말고도 이렇게 써요').waitFor({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'PC 로그인 열기' }).first().waitFor({ timeout: 10_000 });
   await shot('p2-tip-sheet');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(800);
@@ -67,7 +67,7 @@ try {
   await page.goto(APP);
   await text('내 가계부').waitFor({ timeout: 30_000 });
   await page.getByRole('button', { name: 'PC 로그인' }).first().click();
-  await text('QR 코드 찍기').waitFor({ timeout: 10_000 });
+  await button('QR 코드 찍기').waitFor({ timeout: 10_000 });
   await shot('p3-pc-login');
 
   // ④ 로그인 번호 받기
@@ -80,7 +80,7 @@ try {
   await page.goto(APP);
   await text('내 가계부').waitFor({ timeout: 30_000 });
   await text('우리집 생활비').click();
-  await text('AI 비서에게 말로 맡겨 보세요').waitFor({ timeout: 15_000 });
+  await page.getByRole('group', { name: /AI 비서에게 말로/ }).first().waitFor({ timeout: 15_000 });
   await shot('p5-tip-ai');
 } catch (e) {
   failed = true;
