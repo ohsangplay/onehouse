@@ -68,7 +68,7 @@ jobs:
       - name: Start API (wrangler dev)
         working-directory: server
         run: |
-          nohup npx wrangler dev --port 8787 --ip 127.0.0.1 > ../ci-out/server/wrangler.log 2>&1 &
+          nohup npx wrangler dev --port 8787 --ip 127.0.0.1 --var MEMO_STATS_KEY:smoke-stats-key > ../ci-out/server/wrangler.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:8787/health && break; sleep 1; done
 
       - name: Smoke tests (가계부 + 메모)
@@ -80,7 +80,7 @@ jobs:
           # 운영과 같은 경로(/onehouse/budget, /onehouse/memo)로 확인한다
           {
             BASE=http://127.0.0.1:8787/onehouse/budget node test/smoke.mjs &&
-            BASE=http://127.0.0.1:8787/onehouse/memo node test/memo-smoke.mjs
+            BASE=http://127.0.0.1:8787/onehouse/memo STATS_KEY=smoke-stats-key node test/memo-smoke.mjs
           } 2>&1 | tee ../ci-out/server/smoke.log
 
       - name: Summary

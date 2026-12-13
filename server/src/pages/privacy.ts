@@ -1,7 +1,7 @@
 // 한지붕 시리즈(가계부·메모) 개인정보처리방침. 스토어에 등록하는 주소: <서버>/privacy
 // 서버·앱이 실제로 저장하는 내용과 맞춰야 한다 (migrations/, src/lib/purge.ts, apps/*/lib/services).
 
-export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 8일';
+export const PRIVACY_EFFECTIVE_DATE = '2026년 12월 13일';
 export const CONTACT_EMAIL = 'dkwkehd2@gmail.com';
 
 /** base: 서버가 붙어 있는 경로 (예: /onehouse/budget). 안내 페이지 링크에 쓴다. 정해진 값만 들어온다 */
@@ -64,6 +64,7 @@ footer{margin-top:40px;font-size:13px;color:var(--muted)}
 <tr><td>알림 토큰 (한지붕 가계부·한지붕 메모)</td><td>푸시 알림을 받도록 허용한 기기의 알림 토큰(Firebase Cloud Messaging), 기기 종류(Android·iOS), 가족이 쓴 내역 알림 켜기·끄기 설정(가계부)</td><td>참여 요청·승인 알림(두 앱), 가족이 쓴 내역 알림(가계부) 보내기. 알림은 Google Firebase를 거쳐 전달되며 제목·내용(가계부·메모집 이름, 닉네임, 가계부는 금액·메모)만 담깁니다. 메모 내용은 알림에 담지 않습니다</td></tr>
 <tr><td>신고</td><td>이용자가 보낸 신고의 대상(공간·멤버·내역·메모), 사유, 자세한 내용, 보낸 멤버</td><td>부적절한 내용·이용자 확인과 조치 (운영자가 24시간 안에 확인)</td></tr>
 <tr><td>접속 정보</td><td>코드 입력 시도 횟수를 세기 위한 IP 주소의 해시값 (하루 안에 지워짐)</td><td>코드 무작위 대입 방지</td></tr>
+<tr><td>이용 통계 (한지붕 메모)</td><td>날짜별로 메모 앱·웹을 쓴 기기 계정(앱·웹 구분). 무엇을 했는지·메모 내용은 남기지 않으며 400일 뒤 지워집니다. 통계는 메모집·메모·참여 수처럼 숫자로만 모읍니다</td><td>사용자 수·이용 추이를 보고 서비스 개선 (광고·제3자 제공에 쓰지 않음)</td></tr>
 </table>
 <p>초대코드·가계부 이름·메모 내용은 이용자가 입력하는 대로 저장되므로, 다른 사람의 개인정보나 민감한 정보(계좌 비밀번호 등)는 적지 않도록 주의해 주세요.</p>
 

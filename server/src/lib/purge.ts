@@ -3,6 +3,7 @@
  * - 휴지통의 메모 (항목·버전 기록·보는 중 기록 포함), 지운 가계부 내역
  * - 삭제한 가계부·메모집과 그 안의 모든 내용·멤버·관리 이력
  * - 오래된 "보는 중" 기록, 시도 횟수 기록
+ * - 400일 지난 메모 사용 기록 (memo_active)
  */
 export const PURGE_DAYS = 30;
 
@@ -24,6 +25,7 @@ export async function purge(db: D1Database, now = Date.now()): Promise<Record<st
     ['ledger_members', db.prepare(`DELETE FROM ledger_members WHERE ledger_id IN (${deletedSpaces})`).bind(cutoff)],
     ['ledgers', db.prepare('DELETE FROM ledgers WHERE deleted_at IS NOT NULL AND deleted_at < ?1').bind(cutoff)],
     ['device_transfer_codes', db.prepare('DELETE FROM device_transfer_codes WHERE expires_at < ?1').bind(cutoff)],
+    ['memo_active', db.prepare('DELETE FROM memo_active WHERE day < ?1').bind(new Date(now + 9 * 3600_000 - 400 * 86_400_000).toISOString().slice(0, 10))],
     ['rate_limits', db.prepare('DELETE FROM rate_limits WHERE window_start < ?1').bind(Math.floor(now / 1000) - 86_400)],
   ];
   const results = await db.batch(steps.map(([, stmt]) => stmt));
