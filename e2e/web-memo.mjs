@@ -197,15 +197,19 @@ try {
     await p2.waitForTimeout(6000);
     await p2.screenshot({ path: `${OUT}/w5-새브라우저-시작화면.png` });
     console.log('📸 w5');
-    await p2.getByRole('button', { name: '폰 앱으로 로그인' }).click();
-    await p2.waitForTimeout(4000);
-    await p2.screenshot({ path: `${OUT}/w6-폰앱으로로그인.png` });
-    console.log('📸 w6');
+
     await fresh.close();
   } catch (e) {
     failed = true;
     console.log('✗ w5', e.message.split('\n')[0]);
   }
+  // 이미 이 브라우저로 쓰는 메모집이 있을 때: 목록 카드의 "폰 앱으로 로그인"
+  await step('w6-폰앱으로로그인', async () => {
+    await page.goto(APP);
+    await text('우리집 메모').waitFor({ timeout: 20_000 });
+    await page.getByRole('button', { name: /폰 앱으로 로그인/ }).first().click();
+    await page.waitForTimeout(4000);
+  });
 } catch (e) {
   failed = true;
   console.log('✗ 촬영 실패:', e.message.split('\n')[0]);
