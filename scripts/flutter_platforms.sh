@@ -212,6 +212,31 @@ index = pathlib.Path('web/index.html')
 if index.exists():
     s = index.read_text(encoding='utf-8')
     s = re.sub(r'<title>[^<]*</title>', f'<title>{label}</title>', s)
+    # 검색(SEO)·링크 미리보기: 앱 폴더에 web_extra/ 가 있으면 넣는다 (지금은 한지붕 메모만)
+    #   title.txt 제목 / seo-head.html → </head> 앞 / seo-body.html → <body> 바로 뒤 / 나머지 파일은 web/ 에 복사
+    extra = pathlib.Path('web_extra')
+    if extra.is_dir():
+        import html, json, shutil
+        title = (extra / 'title.txt').read_text(encoding='utf-8').strip() if (extra / 'title.txt').exists() else label
+        s = re.sub(r'<title>[^<]*</title>', f'<title>{html.escape(title)}</title>', s)
+        s = re.sub(r'\s*<meta name="description"[^>]*>', '', s)
+        s = s.replace('<html>', '<html lang="ko">', 1)
+        if (extra / 'seo-head.html').exists():
+            s = s.replace('</head>', (extra / 'seo-head.html').read_text(encoding='utf-8') + '</head>', 1)
+        if (extra / 'seo-body.html').exists():
+            s = re.sub(r'(<body[^>]*>)', lambda m: m.group(1) + '\n' + (extra / 'seo-body.html').read_text(encoding='utf-8'), s, count=1)
+        for f in extra.iterdir():
+            if f.is_file() and f.name not in ('title.txt', 'seo-head.html', 'seo-body.html'):
+                shutil.copy(f, pathlib.Path('web') / f.name)
+        mf = pathlib.Path('web/manifest.json')
+        if mf.exists():
+            m = json.loads(mf.read_text(encoding='utf-8'))
+            m['name'] = title
+            m['short_name'] = label
+            m['description'] = '초대코드 하나로 가족과 함께 쓰는 공유 메모장'
+            m['theme_color'] = m['background_color'] = '#9A4A1C'
+            mf.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding='utf-8')
+        print('웹 검색 설정(web_extra) 넣음')
     index.write_text(s, encoding='utf-8')
 
 print(f'앱 이름: {label}')

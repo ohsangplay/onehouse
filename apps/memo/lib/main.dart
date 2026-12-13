@@ -11,12 +11,14 @@ import 'services/push.dart';
 import 'theme.dart';
 import 'widgets/ad_banner.dart';
 
-/// CI 스크린샷용: 웹에서 버튼·입력창을 접근성 트리로 찾을 수 있게 켠다.
+/// CI 스크린샷용 빌드 (로컬 서버·토큰 인증)
 const _e2e = bool.fromEnvironment('E2E');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (_e2e) WidgetsBinding.instance.ensureSemantics();
+  // 웹: 접근성 트리를 항상 켠다. 화면 읽기 프로그램, 브라우저를 쓰는 AI 비서(에이전트)가
+  // 버튼·입력칸을 글자로 읽고 누를 수 있다 (Flutter 웹은 화면을 그림으로 그려서, 끄면 HTML에 글자가 없다)
+  if (kIsWeb) WidgetsBinding.instance.ensureSemantics();
   // 웹 버전(운영): 같은 주소(api.ohsangplay.com/onehouse/memo/web)에서 열려서 서버가 심은 쿠키로 인증.
   // CI·로컬 웹 미리보기(E2E)는 서버 주소가 달라 쿠키를 못 쓰니 지금처럼 토큰을 쓴다
   const webCookie = kIsWeb && !_e2e;
