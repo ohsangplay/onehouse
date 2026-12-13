@@ -434,7 +434,7 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
         centerTitle: false,
         actions: [
           // 폰: PC(웹)를 이 폰 계정으로 로그인시키기
-          if (!kIsWeb)
+          if (!kIsWeb || phonePreview)
             IconButton(
               tooltip: 'PC 로그인',
               icon: const Icon(Icons.computer_outlined),

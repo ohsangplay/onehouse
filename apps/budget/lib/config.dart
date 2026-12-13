@@ -40,3 +40,6 @@ const webUi = kIsWeb && (!bool.fromEnvironment('E2E') || bool.fromEnvironment('W
 /// false면 웹 첫 화면은 초대코드 참여·새 가계부만. 꺼 둔 동안에도 주소에 ?pc=1 을 붙이면 보인다 (TestFlight 시험용)
 const _webPcLoginBuild = bool.fromEnvironment('WEB_PC_LOGIN', defaultValue: true);
 final webPcLogin = _webPcLoginBuild || Uri.base.queryParameters['pc'] == '1';
+
+/// 화면 미리보기 전용(web-preview-budget.yml): 웹 빌드로 폰 앱 화면(새 기능 안내·PC 로그인 버튼)을 찍는다
+const phonePreview = bool.fromEnvironment('PHONE_PREVIEW');

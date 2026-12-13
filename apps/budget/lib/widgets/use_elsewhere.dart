@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config.dart';
 import '../screens/pc_login_screen.dart';
 import '../theme.dart';
 
@@ -16,7 +17,7 @@ enum UseTip { pc, ai }
 
 /// 지금 보여 줄 팁 (없으면 null). 고르면서 "봤음"으로 남긴다
 Future<UseTip?> pickUseTip() async {
-  if (kIsWeb) return null;
+  if (kIsWeb && !phonePreview) return null;
   try {
     final prefs = await SharedPreferences.getInstance();
     final today = DateTime.now().toIso8601String().substring(0, 10);
