@@ -264,4 +264,36 @@ ok('가계부 삭제', r.status === 200, r);
 r = await call(ownerNew.token, 'GET', L);
 ok('삭제된 가계부는 404', r.status === 404, r);
 
+// 가계부 웹: 폰 앱 계정으로 PC 로그인 (QR · 로그인 번호). 운영과 같이 /onehouse/budget 경로로
+{
+  const P = '/onehouse/budget';
+  const web = async (method, path, body, cookie) => {
+    const res = await fetch(BASE + P + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-onehouse-web': '1', ...(cookie ? { Cookie: cookie } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text) : {}, setCookie: res.headers.get('set-cookie') ?? '' };
+  };
+  const phone = await newDevice();
+  r = await call(phone.token, 'POST', `${P}/ledgers`, { name: '웹 로그인 가계부', nickname: '엄마' });
+  const WL = `/ledgers/${r.json.ledger.id}`;
+  r = await web('POST', '/devices/web-session');
+  const ck = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  r = await web('POST', '/devices/web-login/qr', null, ck);
+  ok('가계부 PC: QR은 가계부 앱 주소', r.status === 201 && r.json.qr.startsWith('onehouse-budget://pc-login?r='), r);
+  const qr = r.json.id;
+  r = await call(phone.token, 'POST', `${P}/devices/web-login/qr/${qr}/approve`);
+  ok('가계부 폰: QR 승인', r.status === 200, r);
+  r = await web('GET', WL, null, ck);
+  ok('가계부 PC: 폰의 가계부 열기', r.status === 200 && r.json.member?.nickname === '엄마', r);
+  r = await web('POST', `${WL}/transactions`, { type: 'expense', amount: 12000, spent_at: '2026-12-13', memo: 'PC에서 씀' }, ck);
+  ok('가계부 PC: 내역 쓰기 (폰과 같은 멤버)', r.status === 201, r);
+  r = await web('POST', '/devices/web-logout', null, ck);
+  ok('가계부 PC 로그아웃은 가계부에서 나가지 않음', r.status === 200 && r.json.logged_out === true, r);
+  r = await call(phone.token, 'GET', WL);
+  ok('가계부 폰은 그대로', r.status === 200, r);
+}
+
 console.log(`\n모든 단계 통과 (${step}개)`);

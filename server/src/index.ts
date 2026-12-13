@@ -10,7 +10,7 @@ import { inviteHeaders, renderInvite } from './pages/invite';
 import { recurring } from './routes/recurring';
 import { generateDue } from './lib/recurring';
 import { purge } from './lib/purge';
-import { devices } from './routes/devices';
+import { BUDGET_WEB_HOST, devices } from './routes/devices';
 import { spaceRoutes } from './routes/spaces';
 import { memberRoutes } from './routes/members';
 import { memos } from './routes/memos';
@@ -97,7 +97,7 @@ app.get('/join', (c) => {
   // 바깥에서 보이는 주소 (서버 안에서는 /onehouse/<앱> 경로가 잘려 있다)
   const url = new URL(c.req.url);
   const origin = url.hostname === 'localhost' || url.hostname === '127.0.0.1' ? url.origin : `https://${url.host}`;
-  const info = basePath(c).endsWith('/budget')
+  const info = basePath(c).endsWith('/budget') || url.hostname === BUDGET_WEB_HOST
     ? {
         name: '한지붕 가계부',
         scheme: 'onehouse-budget',
@@ -107,6 +107,8 @@ app.get('/join', (c) => {
         colorSoft: '#E3F0EB',
         appStoreUrl: c.env.APP_STORE_URL,
         playStoreUrl: c.env.PLAY_STORE_URL,
+        // 웹 버전 (1h-budget.ohsangplay.com)
+        webUrl: `https://${BUDGET_WEB_HOST}/`,
       }
     : {
         name: '한지붕 메모',
@@ -159,30 +161,37 @@ app.onError((err, c) => {
 /** wrangler.toml [triggers] crons와 같은 값 */
 const RECURRING_CRON = '5 15 * * *';
 
-/** 한지붕 메모 웹 버전 주소. 화면은 public/_memo_web/ 파일, API는 /api 아래 (메모 서버와 같은 코드) */
+/**
+ * 웹 버전 주소. 화면은 public/_<앱>_web/ 파일, API는 같은 주소의 /api 아래 (앱 서버와 같은 코드, 쿠키·CORS 걱정 없음)
+ *   한지붕 메모 1h-memo.ohsangplay.com, 한지붕 가계부 1h-budget.ohsangplay.com
+ */
 const MEMO_WEB_HOST = '1h-memo.ohsangplay.com';
-const MEMO_WEB_FILES = '/_memo_web';
-const MEMO_WEB_API = /^\/api(?=\/|$)/;
+const WEB_HOSTS: Record<string, string> = {
+  [MEMO_WEB_HOST]: '/_memo_web',
+  [BUDGET_WEB_HOST]: '/_budget_web',
+};
+const WEB_API = /^\/api(?=\/|$)/;
 
-function memoWebHost(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> | Response {
+function webHost(request: Request, env: Env, ctx: ExecutionContext, files: string): Promise<Response> | Response {
   const url = new URL(request.url);
-  const api = url.pathname.match(MEMO_WEB_API);
+  const api = url.pathname.match(WEB_API);
   if (api) {
-    // /api/... → 메모 API (/notebooks …). 쿠키 경로·안내 페이지 링크는 /api 기준
+    // /api/... → 그 앱의 API. 쿠키 경로·안내 페이지 링크는 /api 기준 (어느 앱인지는 주소로 안다)
     url.pathname = url.pathname.slice(api[0].length) || '/';
     const next = new Request(url.toString(), request);
     next.headers.set(BASE_HEADER, api[0]);
     return app.fetch(next, env, ctx);
   }
   // 나머지는 웹 화면 파일 (/ → index.html)
-  url.pathname = MEMO_WEB_FILES + url.pathname;
+  url.pathname = files + url.pathname;
   return env.ASSETS.fetch(new Request(url.toString(), request));
 }
 
 export default {
   fetch: (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = new URL(request.url);
-    if (url.hostname === MEMO_WEB_HOST) return memoWebHost(request, env, ctx);
+    const files = WEB_HOSTS[url.hostname];
+    if (files) return webHost(request, env, ctx, files);
     // 처음 열었던 웹 주소 → 새 주소로
     if (/^\/onehouse\/memo\/web(\/|$)/.test(url.pathname)) {
       return Response.redirect(`https://${MEMO_WEB_HOST}/${url.search}`, 301);

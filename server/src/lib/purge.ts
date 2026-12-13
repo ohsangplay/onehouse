@@ -23,6 +23,7 @@ export async function purge(db: D1Database, now = Date.now()): Promise<Record<st
     ['reports', db.prepare(`DELETE FROM reports WHERE ledger_id IN (${deletedSpaces})`).bind(cutoff)],
     ['ledger_members', db.prepare(`DELETE FROM ledger_members WHERE ledger_id IN (${deletedSpaces})`).bind(cutoff)],
     ['ledgers', db.prepare('DELETE FROM ledgers WHERE deleted_at IS NOT NULL AND deleted_at < ?1').bind(cutoff)],
+    ['web_login_requests', db.prepare('DELETE FROM web_login_requests WHERE expires_at < ?1').bind(cutoff)],
     ['device_transfer_codes', db.prepare('DELETE FROM device_transfer_codes WHERE expires_at < ?1').bind(cutoff)],
     ['rate_limits', db.prepare('DELETE FROM rate_limits WHERE window_start < ?1').bind(Math.floor(now / 1000) - 86_400)],
   ];
