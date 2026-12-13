@@ -20,7 +20,8 @@ Future<void> main() async {
   // 웹 버전(운영): 같은 주소(api.ohsangplay.com/onehouse/memo/web)에서 열려서 서버가 심은 쿠키로 인증.
   // CI·로컬 웹 미리보기(E2E)는 서버 주소가 달라 쿠키를 못 쓰니 지금처럼 토큰을 쓴다
   const webCookie = kIsWeb && !_e2e;
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: webCookie);
+  // 웹 표시 머리글은 미리보기에서도 붙인다 (PC 로그인 QR 등 웹 전용 기능 확인용. 인증은 토큰이 먼저)
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: kIsWeb);
   final app = AppServices(api: api, session: DeviceSession(api, webCookie: webCookie), space: memoSpace);
   final services = MemoServices(app: app, store: await MemoStore.open());
   // 푸시 알림 준비 (Firebase 설정이 없는 빌드·웹·테스트에서는 아무것도 안 함)

@@ -6,6 +6,7 @@ import 'package:onehouse_core/onehouse_core.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../theme.dart';
+import '../widgets/offline_banner.dart';
 
 /// 웹(PC): 폰 앱 계정으로 로그인.
 ///   ① 화면의 QR을 폰 앱 "PC 로그인 → QR 찍기"로 찍고 폰에서 확인
@@ -237,7 +238,11 @@ class _WebLoginScreenState extends State<WebLoginScreen> {
             maxLength: 6,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: const TextStyle(fontSize: 30, letterSpacing: 10, fontWeight: FontWeight.w700),
-            decoration: const InputDecoration(hintText: '000000', counterText: ''),
+            decoration: const InputDecoration(
+              hintText: '000000',
+              hintStyle: TextStyle(color: Color(0xFFD5D9DE)),
+              counterText: '',
+            ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _submitCode(),
           ),
