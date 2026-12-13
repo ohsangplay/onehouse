@@ -6,6 +6,9 @@ import { sha256 } from '../lib/crypto';
 import { ApiError, forbidden, notFound, now } from '../lib/http';
 import { type KindConfig, at, obj } from '../kinds';
 
+/** 폰 계정으로 로그인한 PC가 이 기간 동안 안 쓰이면 로그인이 풀린다 */
+export const WEB_LOGIN_IDLE_DAYS = 30;
+
 /** 웹 버전(한지붕 메모)의 기기 토큰 쿠키. 웹페이지 코드가 읽을 수 없게 httpOnly로 서버가 심는다 */
 export const WEB_COOKIE = 'oh_memo_web';
 /** 웹 요청 표시. 다른 사이트가 쿠키만 실어 보내는 요청(CSRF)은 이 머리글을 붙일 수 없어 막힌다 */
@@ -32,7 +35,24 @@ export const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
   c.executionCtx.waitUntil(
     c.env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').bind(now(), device.id).run(),
   );
-  c.set('device', device);
+  c.set('self', device);
+
+  // 폰 계정으로 로그인된 브라우저: 폰 계정으로 처리. 30일 넘게 안 쓰면 로그인이 풀린다
+  if (device.parent_device_id) {
+    const idle = Date.now() - Date.parse(device.last_seen_at);
+    const parent = await c.env.DB.prepare('SELECT * FROM devices WHERE id = ?')
+      .bind(device.parent_device_id)
+      .first<DeviceRow>();
+    if (!parent || idle > WEB_LOGIN_IDLE_DAYS * 24 * 60 * 60 * 1000) {
+      await c.env.DB.prepare('UPDATE devices SET token_hash = ?, parent_device_id = NULL WHERE id = ?')
+        .bind(await sha256(`expired:${crypto.randomUUID()}`), device.id)
+        .run();
+      throw new ApiError(401, 'web_login_expired', '오래 쓰지 않아 PC 로그인이 풀렸어요. 폰 앱으로 다시 로그인해 주세요.');
+    }
+    c.set('device', parent);
+  } else {
+    c.set('device', device);
+  }
   await next();
 });
 

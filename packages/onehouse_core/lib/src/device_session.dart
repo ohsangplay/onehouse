@@ -15,6 +15,9 @@ class DeviceSession {
   /// 웹 버전: 브라우저 하나가 기기 계정 하나. 토큰은 서버가 httpOnly 쿠키로 심어서 앱은 모른다
   final bool webCookie;
 
+  /// 웹: 폰 앱 계정으로 로그인된 브라우저인지 (QR·로그인 번호). 아니면 브라우저가 따로 참여한 멤버
+  bool webLinked = false;
+
   static const _installKeyKey = 'install_key';
   static const _tokenKey = 'device_token';
 
@@ -25,7 +28,8 @@ class DeviceSession {
   Future<void> ensure() async {
     if (webCookie) {
       // 쿠키가 있으면 이어 쓰고, 없거나 끊긴 쿠키면 서버가 새 기기 계정을 만들어 심는다
-      await _api.post('/devices/web-session');
+      final res = await _api.post('/devices/web-session');
+      webLinked = res['linked'] == true;
       return;
     }
     final token = await _storage.read(key: _tokenKey);

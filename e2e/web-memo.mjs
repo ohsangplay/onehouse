@@ -197,6 +197,10 @@ try {
     await p2.waitForTimeout(6000);
     await p2.screenshot({ path: `${OUT}/w5-새브라우저-시작화면.png` });
     console.log('📸 w5');
+    await p2.getByRole('button', { name: '폰 앱으로 로그인' }).click();
+    await p2.waitForTimeout(4000);
+    await p2.screenshot({ path: `${OUT}/w6-폰앱으로로그인.png` });
+    console.log('📸 w6');
     await fresh.close();
   } catch (e) {
     failed = true;

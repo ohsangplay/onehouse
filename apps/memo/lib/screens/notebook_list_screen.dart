@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
 import '../config.dart';
+import 'pc_login_screen.dart';
+import 'web_login_screen.dart';
 import '../widgets/ad_banner.dart';
 import '../services/memo_services.dart';
 import '../services/push.dart';
@@ -81,6 +83,17 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 
   void _onLink(Uri uri) {
+    // 폰 카메라로 PC 화면의 QR을 찍어 앱이 열린 경우: onehouse-memo://pc-login?r=…
+    if (uri.scheme == inviteScheme && uri.host == 'pc-login' && !kIsWeb) {
+      final id = uri.queryParameters['r'];
+      if (id == null || id.isEmpty) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        _open(PcLoginScreen(services: _s.app, approveId: id));
+      });
+      return;
+    }
     if (uri.scheme != inviteScheme || uri.host != 'join') return;
     final code = uri.queryParameters['code']?.trim();
     if (code == null || code.isEmpty) return;
@@ -101,6 +114,10 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
 
   /// 알림을 눌렀을 때: 참여 요청 → 그 메모집의 멤버 관리(방장·부방장), 승인 등 → 그 메모집
   Future<void> _openFromPush(Map<String, dynamic> data) async {
+    if (data['type'] == 'web_login') {
+      if (mounted) _open(PcLoginScreen(services: _s.app));
+      return;
+    }
     final spaceId = data['space_id'] as String?;
     if (spaceId == null) return;
     await _load();
@@ -168,14 +185,33 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   }
 
   /// 웹: 이 브라우저 연결 끊기 → 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모·초안도 지운다
+  /// 웹: 폰 앱 계정으로 로그인 (QR·로그인 번호)
+  Future<void> _webLogin() async {
+    if (!requireOnline(context, _s.network)) return;
+    final ok = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => WebLoginScreen(services: _s.app)),
+    );
+    if (ok != true || !mounted) return;
+    // 이 브라우저가 따로 참여했던 메모집 캐시는 지우고 폰 계정으로 다시 불러온다
+    await _s.store.clearAll();
+    await _s.app.session.ensure();
+    if (!mounted) return;
+    setState(() => _notebooks = null);
+    showMessage(context, '폰 앱 계정으로 로그인했어요.');
+    await _load();
+  }
+
   Future<void> _disconnectWeb() async {
+    final linked = _s.app.session.webLinked;
     final ok = await confirmDialog(
       context,
-      title: '이 브라우저 연결을 끊을까요?',
-      message: '이 브라우저로 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모도 지워요.\n'
-          '다시 쓰려면 초대코드로 참여를 요청하고 방장 승인을 받아야 해요.\n'
-          '(폰 앱에서 쓰는 메모집은 그대로예요)',
-      action: '연결 끊기',
+      title: linked ? '이 PC에서 로그아웃할까요?' : '이 브라우저 연결을 끊을까요?',
+      message: linked
+          ? '메모집은 폰 앱에 그대로 있어요. 브라우저에 남은 메모는 지워요.\n다시 쓰려면 폰 앱으로 로그인하면 돼요.'
+          : '이 브라우저로 참여한 메모집에서 모두 나가고, 브라우저에 남은 메모도 지워요.\n'
+              '다시 쓰려면 초대코드로 참여를 요청하고 방장 승인을 받아야 해요.\n'
+              '(폰 앱에서 쓰는 메모집은 그대로예요)',
+      action: linked ? '로그아웃' : '연결 끊기',
       danger: true,
     );
     if (!ok || !mounted) return;
@@ -187,7 +223,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
       setState(() => _notebooks = null);
-      showMessage(context, '이 브라우저 연결을 끊었어요.');
+      showMessage(context, linked ? '이 PC에서 로그아웃했어요.' : '이 브라우저 연결을 끊었어요.');
       await _load();
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
@@ -230,11 +266,25 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
         onJoin: () => _guarded(JoinScreen(services: app)),
         // 웹은 브라우저마다 새 멤버로 참여한다 (기기 이전 없음)
         onTransfer: kIsWeb ? null : () => _guarded(TransferInScreen(services: app)),
+        // 웹: 폰 앱 계정으로 로그인 (같은 멤버로)
+        onPhoneLogin: kIsWeb ? _webLogin : null,
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('내 메모집'), centerTitle: false),
+      appBar: AppBar(
+        title: const Text('내 메모집'),
+        centerTitle: false,
+        actions: [
+          // 폰: PC(웹)를 이 폰 계정으로 로그인시키기
+          if (!kIsWeb)
+            IconButton(
+              tooltip: 'PC 로그인',
+              icon: const Icon(Icons.computer_outlined),
+              onPressed: () => _open(PcLoginScreen(services: app)),
+            ),
+        ],
+      ),
       body: ReadableWidth(child: Column(
         children: [
           OfflineBanner(network: _s.network),
@@ -247,7 +297,13 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
                 itemCount: notebooks.length + (kIsWeb ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
-                  if (i == notebooks.length) return _WebBrowserCard(onDisconnect: _disconnectWeb);
+                  if (i == notebooks.length) {
+                    return _WebBrowserCard(
+                      linked: app.session.webLinked,
+                      onDisconnect: _disconnectWeb,
+                      onPhoneLogin: _webLogin,
+                    );
+                  }
                   final nb = notebooks[i];
                   return nb.isPending
                       ? PendingCard(summary: nb, onRefresh: _load, onCancel: () => _cancelRequest(nb))
@@ -361,12 +417,30 @@ class _NotebookCard extends StatelessWidget {
 
 /// 웹: 이 브라우저로 쓰고 있다는 안내 + 연결 끊기 버튼 (메모집 목록 맨 아래)
 class _WebBrowserCard extends StatelessWidget {
-  const _WebBrowserCard({required this.onDisconnect});
+  const _WebBrowserCard({required this.linked, required this.onDisconnect, required this.onPhoneLogin});
 
+  /// 폰 앱 계정으로 로그인된 브라우저
+  final bool linked;
   final VoidCallback onDisconnect;
+  final VoidCallback onPhoneLogin;
 
   @override
   Widget build(BuildContext context) {
+    final small = ButtonStyle(
+      // 앱 테마의 버튼은 꽉 찬 폭이라 여기서는 글자 폭만큼
+      minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+    );
+    final logout = OutlinedButton.icon(
+      onPressed: onDisconnect,
+      icon: const Icon(Icons.logout, size: 18),
+      label: Text(linked ? '로그아웃' : '연결 끊기'),
+      style: small.merge(OutlinedButton.styleFrom(
+        foregroundColor: AppColors.danger,
+        side: const BorderSide(color: AppColors.danger),
+      )),
+    );
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Container(
@@ -376,36 +450,47 @@ class _WebBrowserCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.divider),
         ),
-        child: Row(
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 12,
+          spacing: 12,
           children: [
-            const Icon(Icons.computer_outlined, color: AppColors.textSecondary),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('이 브라우저에서 쓰는 중', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  SizedBox(height: 2),
-                  Text(
-                    '공용 PC라면 다 쓴 뒤 연결을 끊어 주세요',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                  ),
-                ],
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(linked ? Icons.phonelink_lock_outlined : Icons.computer_outlined, color: AppColors.textSecondary),
+                const SizedBox(width: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      linked ? '폰 앱 계정으로 로그인됨' : '이 브라우저에서 쓰는 중',
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      linked ? '공용 PC라면 다 쓴 뒤 로그아웃해 주세요' : '폰에서 쓰던 메모집은 "폰 앱으로 로그인"으로 열어요',
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            OutlinedButton.icon(
-              onPressed: onDisconnect,
-              icon: const Icon(Icons.logout, size: 18),
-              label: const Text('연결 끊기'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.danger,
-                side: const BorderSide(color: AppColors.danger),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                // 앱 테마의 버튼은 꽉 찬 폭이라 여기서는 글자 폭만큼
-                minimumSize: const Size(0, 40),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!linked) ...[
+                  FilledButton.icon(
+                    onPressed: onPhoneLogin,
+                    icon: const Icon(Icons.qr_code_2, size: 18),
+                    label: const Text('폰 앱으로 로그인'),
+                    style: small,
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                logout,
+              ],
             ),
           ],
         ),

@@ -260,6 +260,63 @@ ok('완전 삭제하면 선도 같이 지움', r.status === 200, r);
   await web('POST', '/notebooks', { name: '웹 메모집', nickname: 'PC' }, c2, W);
   r = await web('POST', '/devices/web-logout', null, c2, W);
   ok('웹: 방장이면 연결 끊기 막힘', r.status === 409 && r.json.error?.code === 'owner_cannot_disconnect', r);
+
+  // 폰 앱 계정으로 PC 로그인 ① QR
+  r = await web('POST', '/devices/web-session', null, null, W);
+  const c3 = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  r = await web('POST', '/devices/web-login/qr', null, c3, W);
+  ok('PC: QR 로그인 요청', r.status === 201 && r.json.qr.startsWith('onehouse-memo://pc-login?r='), r);
+  const qrId = r.json.id;
+  r = await web('GET', `/devices/web-login/qr/${qrId}`, null, c3, W);
+  ok('PC: 아직 승인 전', r.json.status === 'pending', r);
+  r = await call(dad, 'GET', `/devices/web-login/qr/${qrId}/info`);
+  ok('폰: QR 찍으면 어떤 PC인지', r.status === 200 && typeof r.json.label === 'string', r);
+  r = await web('POST', `/devices/web-login/qr/${qrId}/approve`, null, c3, W);
+  ok('PC 스스로는 승인 못 함', r.status === 400 || r.status === 401, r);
+  r = await call(dad, 'POST', `/devices/web-login/qr/${qrId}/approve`);
+  ok('폰: QR 승인', r.status === 200, r);
+  r = await web('GET', `/devices/web-login/qr/${qrId}`, null, c3, W);
+  ok('PC: 승인됨', r.json.status === 'done', r);
+  r = await call(dad, 'POST', `/devices/web-login/qr/${qrId}/approve`);
+  ok('같은 QR 두 번은 안 됨', r.status === 409, r);
+  r = await web('POST', '/devices/web-session', null, c3, W);
+  ok('PC: 폰 계정으로 로그인됨', r.json.linked === true, r);
+  r = await web('GET', N, null, c3, W);
+  ok('PC: 폰(아빠)의 메모집 열기', r.status === 200, r);
+  r = await web('POST', '/devices/web-logout', null, c3, W);
+  ok('PC 로그아웃은 메모집에서 나가지 않음', r.status === 200 && r.json.logged_out === true, r);
+  r = await call(dad, 'GET', N);
+  ok('폰은 그대로 메모집에 있음', r.status === 200, r);
+  r = await web('GET', N, null, c3, W);
+  ok('로그아웃한 PC 쿠키는 못 씀', r.status === 401, r);
+
+  // ② 로그인 번호
+  r = await web('POST', '/devices/web-session', null, null, W);
+  const c4 = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  r = await web('POST', '/devices/web-login/code', null, c4, W);
+  ok('번호 만들기는 폰에서만', r.status === 400, r);
+  r = await call(dad, 'POST', '/devices/web-login/code');
+  ok('폰: 6자리 로그인 번호', r.status === 201 && /^\d{6}$/.test(r.json.code), r);
+  const codeId = r.json.id;
+  const code = r.json.code;
+  const wrong = code === '000000' ? '111111' : '000000';
+  r = await web('POST', '/devices/web-login/code/claim', { code: wrong }, c4, W);
+  ok('PC: 틀린 번호는 거절', r.status === 400, r);
+  r = await web('POST', '/devices/web-login/code/claim', { code }, c4, W);
+  ok('PC: 번호로 로그인', r.status === 200, r);
+  r = await call(dad, 'GET', `/devices/web-login/code/${codeId}`);
+  ok('폰: 로그인됐다고 보임', r.json.status === 'done' && !!r.json.label, r);
+  r = await web('POST', '/devices/web-login/code/claim', { code }, c4, W);
+  ok('같은 번호 두 번은 안 됨', r.status === 400, r);
+  r = await web('GET', N, null, c4, W);
+  ok('PC: 번호 로그인 뒤 메모집 열기', r.status === 200, r);
+  r = await call(dad, 'GET', '/devices/web-links');
+  const linked = r.json.browsers ?? [];
+  ok('폰: 로그인된 PC 목록', linked.length >= 1, r);
+  r = await call(dad, 'DELETE', `/devices/web-links/${linked[0].id}`);
+  ok('폰에서 PC 로그아웃시키기', r.status === 200, r);
+  r = await web('GET', N, null, c4, W);
+  ok('로그아웃당한 PC는 못 씀', r.status === 401, r);
 }
 
 console.log(`\n모든 단계 통과 (${step}개)`);

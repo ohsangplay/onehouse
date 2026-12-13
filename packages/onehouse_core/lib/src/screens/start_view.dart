@@ -13,6 +13,7 @@ class StartView extends StatelessWidget {
     required this.onCreate,
     required this.onJoin,
     this.onTransfer,
+    this.onPhoneLogin,
     this.privacyUrl,
   });
 
@@ -21,6 +22,9 @@ class StartView extends StatelessWidget {
   final VoidCallback onJoin;
   /// 없으면 "기존 기기에서 이전하기"를 숨긴다 (웹 버전)
   final VoidCallback? onTransfer;
+
+  /// 웹: "폰 앱으로 로그인" (폰과 같은 멤버로). 있으면 맨 위 버튼
+  final VoidCallback? onPhoneLogin;
 
   /// 있으면 맨 아래에 개인정보처리방침 링크
   final String? privacyUrl;
@@ -60,7 +64,22 @@ class StartView extends StatelessWidget {
                   ],
                 ),
               ),
-              FilledButton(onPressed: onCreate, child: Text('새 ${space.noun} 만들기')),
+              if (onPhoneLogin != null) ...[
+                FilledButton.icon(
+                  onPressed: onPhoneLogin,
+                  icon: const Icon(Icons.qr_code_2),
+                  label: const Text('폰 앱으로 로그인'),
+                ),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 8, 4, 16),
+                  child: Text(
+                    '폰에서 쓰던 메모집을 그대로 써요. 처음이라면 아래에서 새로 시작하세요.',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                ),
+                OutlinedButton(onPressed: onCreate, child: Text('새 ${space.noun} 만들기')),
+              ] else
+                FilledButton(onPressed: onCreate, child: Text('새 ${space.noun} 만들기')),
               const SizedBox(height: 12),
               OutlinedButton(onPressed: onJoin, child: const Text('초대코드로 참여하기')),
               const SizedBox(height: 4),
