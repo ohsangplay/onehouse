@@ -304,16 +304,24 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
                         Expanded(
                           child: OutlinedButton(
                             onPressed: () => _open(JoinScreen(services: services)),
-                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                            child: const Text('코드로 참여'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                            ),
+                            child: const Text('코드로 참여', maxLines: 1),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton(
                             onPressed: () => _open(CreateSpaceScreen(services: services)),
-                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                            child: const Text('새 가계부'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                            ),
+                            child: const Text('새 가계부', maxLines: 1),
                           ),
                         ),
                       ],
@@ -321,31 +329,41 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
                   ),
                   const Divider(height: 1, color: AppColors.divider),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-                    child: Row(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          services.session.webLinked ? Icons.phonelink_lock_outlined : Icons.computer_outlined,
-                          size: 20,
-                          color: AppColors.textSecondary,
+                        Row(
+                          children: [
+                            Icon(
+                              services.session.webLinked ? Icons.phonelink_lock_outlined : Icons.computer_outlined,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              services.session.webLinked ? '폰 앱 계정으로 로그인됨' : '이 브라우저에서 쓰는 중',
+                              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            services.session.webLinked ? '폰 앱 계정으로 로그인됨' : '이 브라우저에서 쓰는 중',
-                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                          ),
-                        ),
-                        if (!services.session.webLinked)
-                          IconButton(
-                            tooltip: '폰 앱으로 로그인',
-                            onPressed: _webLogin,
-                            icon: const Icon(Icons.qr_code_2, size: 20),
-                          ),
-                        TextButton(
-                          onPressed: _disconnectWeb,
-                          style: TextButton.styleFrom(foregroundColor: AppColors.danger, minimumSize: const Size(0, 40)),
-                          child: Text(services.session.webLinked ? '로그아웃' : '연결 끊기'),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            if (!services.session.webLinked)
+                              TextButton.icon(
+                                onPressed: _webLogin,
+                                icon: const Icon(Icons.qr_code_2, size: 18),
+                                label: const Text('폰 앱으로 로그인'),
+                                style: TextButton.styleFrom(minimumSize: const Size(0, 40)),
+                              ),
+                            const Spacer(),
+                            TextButton(
+                              onPressed: _disconnectWeb,
+                              style: TextButton.styleFrom(foregroundColor: AppColors.danger, minimumSize: const Size(0, 40)),
+                              child: Text(services.session.webLinked ? '로그아웃' : '연결 끊기'),
+                            ),
+                          ],
                         ),
                       ],
                     ),

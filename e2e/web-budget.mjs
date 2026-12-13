@@ -107,7 +107,7 @@ try {
   console.log('폰이 본 PC:', info.label);
   await api(mom.token, 'POST', `/devices/web-login/qr/${qrId}/approve`);
   await text('우리집 생활비').waitFor({ timeout: 20_000 });
-  await text('빠른 입력').waitFor({ timeout: 20_000 });
+  await page.getByRole('textbox', { name: /금액/ }).first().waitFor({ timeout: 20_000 });
   await shot('b2-dashboard');
 
   // ── 빠른 입력: 금액·메모 → Enter

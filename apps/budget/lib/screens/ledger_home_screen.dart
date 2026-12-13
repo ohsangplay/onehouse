@@ -1049,7 +1049,8 @@ class _QuickAddState extends State<_QuickAdd> {
                 child: OutlinedButton.icon(
                   onPressed: _pickDate,
                   icon: const Icon(Icons.calendar_today_outlined, size: 16),
-                  label: Text(dateLabel(_date), overflow: TextOverflow.ellipsis),
+                  label: Text('${_date.month}월 ${_date.day}일 (${const ['월', '화', '수', '목', '금', '토', '일'][_date.weekday - 1]})',
+                      overflow: TextOverflow.ellipsis),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 48),
                     foregroundColor: AppColors.text,
