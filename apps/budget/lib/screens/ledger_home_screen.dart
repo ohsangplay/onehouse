@@ -5,6 +5,7 @@ import 'package:onehouse_core/onehouse_core.dart';
 
 import '../api/budget_api.dart';
 import '../config.dart';
+import '../widgets/use_elsewhere.dart';
 import '../models/category.dart';
 import '../models/ledger_summary.dart';
 import '../models/transaction.dart';
@@ -67,6 +68,9 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
   /// 넓은 화면은 처음에 달력으로
   bool _wideDefaulted = false;
 
+  /// 새 기능 안내 카드 (widgets/use_elsewhere.dart)
+  UseTip? _tip;
+
   /// 바뀐 게 있으면: 목록으로 돌아갈 때 알리거나(앱), 옆 목록을 바로 새로 고친다(PC 웹)
   void _markChanged() {
     _changed = true;
@@ -86,6 +90,12 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
   void initState() {
     super.initState();
     _loadAll();
+    // 새 기능 안내 (PC 웹·AI 비서). 기기마다 한 번씩, 폰 앱에서만
+    if (!webUi) {
+      pickUseTip().then((tip) {
+        if (mounted && tip != null) setState(() => _tip = tip);
+      });
+    }
     // 이 가계부 알림이 오면 (가족이 내역을 썼거나 참여 요청) 바로 새로 고친다
     _pushSub = Push.events.listen((data) {
       if (data['space_id'] == widget.ledger.id && mounted) _loadAll();
@@ -336,6 +346,8 @@ class _LedgerHomeScreenState extends State<LedgerHomeScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
             children: [
+              if (_tip != null)
+                UseTipCard(tip: _tip!, services: widget.services, onClose: () => setState(() => _tip = null)),
               _MonthBar(
                 month: _month,
                 calendar: _calendar,

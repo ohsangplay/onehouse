@@ -14,7 +14,9 @@ const _e2e = bool.fromEnvironment('E2E');
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (_e2e) WidgetsBinding.instance.ensureSemantics();
+  // 웹: 접근성 트리를 항상 켠다. 화면 읽기 프로그램, 브라우저를 쓰는 AI 비서(에이전트)가
+  // 버튼·입력칸을 글자로 읽고 누를 수 있다 (앱 E2E 테스트도 이것으로 버튼을 찾는다)
+  if (kIsWeb) WidgetsBinding.instance.ensureSemantics();
   // 광고 SDK는 기다리지 않고 뒤에서 초기화 (첫 화면을 늦추지 않게)
   Ads.init();
   // 푸시 알림 (Firebase 설정이 들어간 빌드에서만)
