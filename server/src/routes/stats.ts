@@ -30,8 +30,7 @@ const KST = (col: string) => `date(datetime(${col}, '+9 hours'))`;
 
 type Count = { day: string; ev: string; plat: string; ver: string; mode: string; game: string; k: string; n: number };
 
-async function keyOk(request: Request, env: Env): Promise<boolean> {
-  const want = env.MEMO_STATS_KEY;
+async function keyOk(request: Request, want: string | undefined): Promise<boolean> {
   if (!want) return false;
   const header = request.headers.get('Authorization') ?? '';
   const got = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
@@ -42,7 +41,7 @@ async function keyOk(request: Request, env: Env): Promise<boolean> {
 export async function memoStats(request: Request, env: Env): Promise<Response> {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-  if (!(await keyOk(request, env))) return json({ error: 'unauthorized' }, 401);
+  if (!(await keyOk(request, env.MEMO_STATS_KEY))) return json({ error: 'unauthorized' }, 401);
 
   const url = new URL(request.url);
   const days = Math.min(400, Math.max(1, Number(url.searchParams.get('days')) || 14));
@@ -146,6 +145,126 @@ export async function memoStats(request: Request, env: Env): Promise<Response> {
       by_members: dist(2),
       by_memos: dist(3),
       notebooks_per_user: dist(4),
+      at: new Date(nowMs).toISOString(),
+    },
+  });
+}
+
+/**
+ * 한지붕 가계부 사용 기록 (메모와 같은 모양). 리포트 서버가 https://budget/api/stats?days= 를 부른다 (Bearer BUDGET_STATS_KEY).
+ * 밖에서는 api.ohsangplay.com/onehouse/budget/stats. 금액·메모·가계부 이름·닉네임은 내보내지 않는다. 숫자만.
+ *   open       그날 가계부 앱·웹을 쓴 기기 (budget_active)  plat: ios / android / app(알림 꺼서 모름) / web
+ *   user_new   처음 가계부에 들어온 기기,  lg_new  새 가계부
+ *   join_req   참여 요청,  join_ok  참여 승인
+ *   txn_new    새 내역 (k: expense / income / auto = 고정·할부가 자동으로 만든 것)
+ *   txn_del    내역 지움
+ *   rule_new   고정·할부 등록 (k: fixed / installment)
+ *   pc_login   폰 계정으로 PC 웹 로그인 (k: qr / code)
+ */
+export async function budgetStats(request: Request, env: Env): Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+  if (!(await keyOk(request, env.BUDGET_STATS_KEY))) return json({ error: 'unauthorized' }, 401);
+
+  const url = new URL(request.url);
+  const days = Math.min(400, Math.max(1, Number(url.searchParams.get('days')) || 14));
+  const nowMs = Date.now();
+  const to = kstDay(nowMs);
+  const from = kstDay(nowMs - (days - 1) * DAY_MS);
+  const fromIso = new Date(Date.parse(`${from}T00:00:00Z`) - 9 * 3600_000).toISOString();
+  const thisMonth = to.slice(0, 7);
+  const db = env.DB;
+
+  const spaces = "SELECT id FROM ledgers WHERE kind = 'budget'";
+  const users = `SELECT device_id FROM ledger_members WHERE ledger_id IN (${spaces})`;
+  const platSql = `CASE WHEN a.web = 1 THEN 'web'
+    ELSE COALESCE((SELECT p.platform FROM push_tokens p WHERE p.device_id = a.device_id ORDER BY p.updated_at DESC LIMIT 1), 'app') END`;
+
+  const daily: [string, string][] = [
+    ['lg_new', `SELECT ${KST('created_at')} AS day, '' AS k, COUNT(*) AS n FROM ledgers
+      WHERE kind = 'budget' AND created_at >= ?1 GROUP BY day`],
+    ['user_new', `SELECT ${KST('first')} AS day, '' AS k, COUNT(*) AS n FROM (
+        SELECT m.device_id, MIN(m.requested_at) AS first FROM ledger_members m
+        WHERE m.ledger_id IN (${spaces}) GROUP BY m.device_id
+      ) WHERE first >= ?1 GROUP BY day`],
+    ['join_req', `SELECT ${KST('m.requested_at')} AS day, '' AS k, COUNT(*) AS n FROM ledger_members m
+      JOIN ledgers l ON l.id = m.ledger_id AND l.kind = 'budget'
+      WHERE m.requested_at <> l.created_at AND m.requested_at >= ?1 GROUP BY day`],
+    ['join_ok', `SELECT ${KST('created_at')} AS day, '' AS k, COUNT(*) AS n FROM ledger_events
+      WHERE type = 'approve' AND ledger_id IN (${spaces}) AND created_at >= ?1 GROUP BY day`],
+    ['txn_new', `SELECT ${KST('created_at')} AS day, CASE WHEN rule_id IS NOT NULL THEN 'auto' ELSE type END AS k, COUNT(*) AS n
+      FROM transactions WHERE created_at >= ?1 GROUP BY day, k`],
+    ['txn_del', `SELECT ${KST('deleted_at')} AS day, '' AS k, COUNT(*) AS n FROM transactions
+      WHERE deleted_at IS NOT NULL AND deleted_at >= ?1 GROUP BY day`],
+    ['rule_new', `SELECT ${KST('created_at')} AS day, kind AS k, COUNT(*) AS n FROM recurring_rules
+      WHERE created_at >= ?1 GROUP BY day, kind`],
+    ['pc_login', `SELECT ${KST('created_at')} AS day, kind AS k, COUNT(*) AS n FROM web_login_requests
+      WHERE status = 'done' AND created_at >= ?1 AND phone_device_id IN (${users}) GROUP BY day, kind`],
+  ];
+
+  const alive = "SELECT id FROM ledgers WHERE kind = 'budget' AND deleted_at IS NULL";
+  const statements = [
+    ...daily.map(([, sql]) => db.prepare(sql).bind(fromIso)),
+    db.prepare(`SELECT day, plat, COUNT(*) AS n FROM (SELECT a.day, ${platSql} AS plat FROM budget_active a WHERE a.day >= ?1)
+      GROUP BY day, plat`).bind(from),
+    db.prepare(`SELECT
+        (SELECT COUNT(*) FROM ledgers WHERE kind = 'budget' AND deleted_at IS NULL) AS ledgers,
+        (SELECT COUNT(DISTINCT device_id) FROM ledger_members WHERE status = 'approved' AND ledger_id IN (${alive})) AS users,
+        (SELECT COUNT(*) FROM ledger_members WHERE status = 'approved' AND ledger_id IN (${alive})) AS members,
+        (SELECT COUNT(*) FROM ledger_members WHERE status = 'pending' AND ledger_id IN (${alive})) AS pending,
+        (SELECT COUNT(*) FROM transactions WHERE deleted_at IS NULL AND ledger_id IN (${alive})) AS txns,
+        (SELECT COUNT(*) FROM transactions WHERE deleted_at IS NULL AND substr(spent_at, 1, 7) = ?3 AND ledger_id IN (${alive})) AS txns_month,
+        (SELECT COUNT(*) FROM recurring_rules WHERE deleted_at IS NULL AND kind = 'fixed' AND ledger_id IN (${alive})) AS rules_fixed,
+        (SELECT COUNT(*) FROM recurring_rules WHERE deleted_at IS NULL AND kind = 'installment' AND ledger_id IN (${alive})) AS rules_installment,
+        (SELECT COUNT(DISTINCT device_id) FROM push_tokens WHERE device_id IN (${users})) AS push_users,
+        (SELECT COUNT(*) FROM ledger_members WHERE status = 'approved' AND notify_records = 1 AND ledger_id IN (${alive})) AS record_alerts_on,
+        (SELECT COUNT(*) FROM devices WHERE parent_device_id IN (${users})) AS pc_logins,
+        (SELECT COUNT(DISTINCT device_id) FROM budget_active WHERE day >= ?1) AS active7,
+        (SELECT COUNT(DISTINCT device_id) FROM budget_active WHERE day >= ?2) AS active30,
+        (SELECT COUNT(DISTINCT device_id) FROM budget_active WHERE web = 1 AND day >= ?2) AS web30,
+        (SELECT MIN(day) FROM budget_active) AS active_since`).bind(kstDay(nowMs - 6 * DAY_MS), kstDay(nowMs - 29 * DAY_MS), thisMonth),
+    // 인원별 가계부
+    db.prepare(`SELECT CASE WHEN n >= 5 THEN '5+' ELSE CAST(n AS TEXT) END AS k, COUNT(*) AS n FROM (
+        SELECT l.id, (SELECT COUNT(*) FROM ledger_members m WHERE m.ledger_id = l.id AND m.status = 'approved') AS n
+        FROM ledgers l WHERE l.kind = 'budget' AND l.deleted_at IS NULL) GROUP BY k`),
+    // 이번 달 내역 수별 가계부
+    db.prepare(`SELECT CASE WHEN n = 0 THEN '0' WHEN n <= 10 THEN '1-10' WHEN n <= 30 THEN '11-30' WHEN n <= 100 THEN '31-100' ELSE '101+' END AS k,
+        COUNT(*) AS n FROM (
+        SELECT l.id, (SELECT COUNT(*) FROM transactions t WHERE t.ledger_id = l.id AND t.deleted_at IS NULL AND substr(t.spent_at, 1, 7) = ?1) AS n
+        FROM ledgers l WHERE l.kind = 'budget' AND l.deleted_at IS NULL) GROUP BY k`).bind(thisMonth),
+    // 사용자 한 명이 든 가계부 수
+    db.prepare(`SELECT CASE WHEN n >= 4 THEN '4+' ELSE CAST(n AS TEXT) END AS k, COUNT(*) AS n FROM (
+        SELECT device_id, COUNT(*) AS n FROM ledger_members WHERE status = 'approved' AND ledger_id IN (${alive})
+        GROUP BY device_id) GROUP BY k`),
+  ];
+  const results = await db.batch(statements);
+
+  const counts: Count[] = [];
+  const row = (day: string, ev: string, k: string, n: number, plat = ''): Count => ({ day, ev, plat, ver: '', mode: '', game: '', k, n });
+  daily.forEach(([ev], i) => {
+    for (const r of results[i].results as { day: string; k: string; n: number }[]) {
+      if (r.day >= from && r.day <= to) counts.push(row(r.day, ev, r.k ?? '', r.n));
+    }
+  });
+  const active = results[daily.length].results as { day: string; plat: string; n: number }[];
+  const devices = active.map((r) => ({ day: r.day, plat: r.plat, ver: '', n: r.n }));
+  for (const r of active) counts.push(row(r.day, 'open', '', r.n, r.plat));
+
+  const totals = results[daily.length + 1].results[0] as Record<string, number | string | null>;
+  const dist = (i: number) =>
+    Object.fromEntries((results[daily.length + i].results as { k: string; n: number }[]).map((r) => [r.k, r.n]));
+
+  return json({
+    app: 'budget',
+    from,
+    to,
+    counts,
+    devices,
+    totals: {
+      ...totals,
+      by_members: dist(2),
+      by_txns_month: dist(3),
+      ledgers_per_user: dist(4),
       at: new Date(nowMs).toISOString(),
     },
   });

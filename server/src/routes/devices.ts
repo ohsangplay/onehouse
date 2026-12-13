@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { Context } from 'hono';
-import type { AppEnv, DeviceRow, SpaceKind } from '../types';
+import type { AppEnv, DeviceRow } from '../types';
+import { appOf } from '../lib/app';
 import { newId, normalizeCode, randomCode, randomToken, sha256 } from '../lib/crypto';
 import { ApiError, badRequest, conflict, notFound, now, readJson, reqStr } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
@@ -10,15 +11,6 @@ import { pushLater, sendPush } from '../lib/push';
 
 const TRANSFER_CODE_MINUTES = 10;
 
-/** 어느 앱의 요청인지: 가계부(api…/onehouse/budget, 1h-budget 웹) / 메모(그 밖) */
-export const BUDGET_WEB_HOST = '1h-budget.ohsangplay.com';
-function appOf(c: Context<AppEnv>): { kind: SpaceKind; name: string; noun: string; scheme: string } {
-  const base = c.req.header('x-onehouse-base') ?? '';
-  const host = new URL(c.req.url).hostname;
-  return base.endsWith('/budget') || host === BUDGET_WEB_HOST
-    ? { kind: 'budget', name: '한지붕 가계부', noun: '가계부', scheme: 'onehouse-budget' }
-    : { kind: 'memo', name: '한지붕 메모', noun: '메모집', scheme: 'onehouse-memo' };
-}
 
 export const devices = new Hono<AppEnv>();
 

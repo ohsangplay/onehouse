@@ -1,0 +1,15 @@
+  <main id="seo-intro">
+    <h1>한지붕 메모 · PC 웹</h1>
+    <p>초대코드 하나로 가족, 연인, 친구와 함께 쓰는 공유 메모장이에요. 폰 앱에서 쓰던 메모집을 PC 브라우저에서 그대로 열어 키보드로 편하게 쓰세요.</p>
+    <p>폰 앱의 💻 PC 로그인에서 QR 코드를 찍거나 로그인 번호를 넣으면 바로 로그인돼요. 회원가입은 없어요. 앱이 없어도 초대코드로 참여하거나 새 메모집을 만들 수 있어요.</p>
+    <p>글 메모 · 체크리스트 · 손글씨 · 동시에 고쳐도 자동으로 합치기 · 브라우저를 쓰는 AI 비서(에이전트)로도 메모를 쓸 수 있어요.</p>
+    <p><a href="https://play.google.com/store/apps/details?id=com.ohsang.util.onehouse.memo">Google Play에서 앱 받기</a> · <a href="/api/privacy">개인정보처리방침</a> · <a href="https://ohsangplay.com">오상플레이</a></p>
+    <noscript><p>한지붕 메모 웹은 자바스크립트를 켜야 쓸 수 있어요.</p></noscript>
+  </main>
+  <script>
+    // 앱 첫 화면이 그려지면 소개는 화면 읽기 프로그램에서 숨긴다 (앱 화면과 두 번 읽히지 않게)
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('seo-intro');
+      if (el) el.setAttribute('aria-hidden', 'true');
+    });
+  </script>

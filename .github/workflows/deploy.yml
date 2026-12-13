@@ -37,6 +37,8 @@ jobs:
       MEMO_FCM_SERVICE_ACCOUNT: ${{ secrets.MEMO_FCM_SERVICE_ACCOUNT }}
       # 한지붕 메모 사용 기록 비밀번호 (리포트 저장소 osp-report의 KEY_MEMO와 같은 값). 없으면 기록 보기가 막힌 채 배포
       MEMO_STATS_KEY: ${{ secrets.MEMO_STATS_KEY }}
+      # 한지붕 가계부 사용 기록 비밀번호 (리포트 저장소 osp-report의 KEY_BUDGET과 같은 값). 없으면 기록 보기가 막힌 채 배포
+      BUDGET_STATS_KEY: ${{ secrets.BUDGET_STATS_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -129,6 +131,12 @@ jobs:
             echo "메모 사용 기록: MEMO_STATS_KEY 설정함"
           else
             echo "메모 사용 기록: 저장소 Secrets에 MEMO_STATS_KEY 가 없어 기록 보기가 막혀 있어요."
+          fi
+          if [ -n "$BUDGET_STATS_KEY" ]; then
+            printf '%s' "$BUDGET_STATS_KEY" | npx wrangler secret put BUDGET_STATS_KEY
+            echo "가계부 사용 기록: BUDGET_STATS_KEY 설정함"
+          else
+            echo "가계부 사용 기록: 저장소 Secrets에 BUDGET_STATS_KEY 가 없어 기록 보기가 막혀 있어요."
           fi
           URL=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy-out.txt | head -1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"

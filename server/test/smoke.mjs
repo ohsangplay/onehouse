@@ -297,4 +297,24 @@ ok('삭제된 가계부는 404', r.status === 404, r);
   ok('가계부 폰은 그대로', r.status === 200, r);
 }
 
+// 사용 기록 (리포트 사이트가 보는 GET /stats). 서버를 --var BUDGET_STATS_KEY:<값> 으로 띄웠을 때만
+if (process.env.STATS_KEY && BASE.endsWith('/onehouse/budget')) {
+  const stats = (key) => fetch(`${BASE}/stats?days=3`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  let res = await stats('');
+  ok('가계부 기록: 비밀번호 없으면 401', res.status === 401, res.status);
+  res = await stats('wrong');
+  ok('가계부 기록: 틀린 비밀번호 401', res.status === 401, res.status);
+  res = await stats(process.env.STATS_KEY);
+  const s = await res.json();
+  const today = s.to;
+  const sum = (ev, k) => s.counts.filter((c) => c.ev === ev && c.day === today && (!k || c.k === k)).reduce((a, c) => a + c.n, 0);
+  ok('가계부 기록: 오늘 새 가계부·내역·참여', s.app === 'budget' && sum('lg_new') >= 1 && sum('txn_new') >= 1 && sum('join_req') >= 1, s.counts);
+  ok('가계부 기록: 오늘 쓴 기기 (앱·웹)', sum('open') >= 2 && s.devices.some((d) => d.day === today && d.plat === 'web'), s.devices);
+  ok('가계부 기록: PC 로그인', sum('pc_login', 'qr') >= 1, s.counts);
+  ok('가계부 기록: 지금 숫자', s.totals.ledgers >= 1 && s.totals.users >= 1 && s.totals.txns >= 1 && typeof s.totals.by_members === 'object', s.totals);
+  ok('가계부 기록: 금액·이름·닉네임 없음', !JSON.stringify(s).includes('엄마') && !JSON.stringify(s).includes('웹 로그인 가계부'), null);
+  res = await fetch(BASE.replace('/onehouse/budget', '/onehouse/memo') + '/stats', { headers: { Authorization: `Bearer ${process.env.STATS_KEY}` } });
+  ok('가계부 비밀번호로 메모 기록은 못 봄', res.status === 401, res.status);
+}
+
 console.log(`\n모든 단계 통과 (${step}개)`);

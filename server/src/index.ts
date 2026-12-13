@@ -10,14 +10,15 @@ import { inviteHeaders, renderInvite } from './pages/invite';
 import { recurring } from './routes/recurring';
 import { generateDue } from './lib/recurring';
 import { purge } from './lib/purge';
-import { BUDGET_WEB_HOST, devices } from './routes/devices';
+import { devices } from './routes/devices';
+import { BUDGET_WEB_HOST } from './lib/app';
 import { spaceRoutes } from './routes/spaces';
 import { memberRoutes } from './routes/members';
 import { memos } from './routes/memos';
 import { BUDGET, MEMO } from './kinds';
 import { categories } from './routes/categories';
 import { transactions } from './routes/transactions';
-import { memoStats } from './routes/stats';
+import { budgetStats, memoStats } from './routes/stats';
 
 const app = new Hono<AppEnv>();
 
@@ -195,6 +196,10 @@ export default {
     // 밖에서는 api.ohsangplay.com/onehouse/memo/stats (둘 다 MEMO_STATS_KEY 필요)
     if ((url.hostname === 'memo' && url.pathname === '/api/stats') || url.pathname === '/onehouse/memo/stats') {
       return memoStats(request, env);
+    }
+    // 한지붕 가계부 사용 기록: 서비스 바인딩 https://budget/api/stats, 밖에서는 api.ohsangplay.com/onehouse/budget/stats (BUDGET_STATS_KEY)
+    if ((url.hostname === 'budget' && url.pathname === '/api/stats') || url.pathname === '/onehouse/budget/stats') {
+      return budgetStats(request, env);
     }
     const files = WEB_HOSTS[url.hostname];
     if (files) return webHost(request, env, ctx, files);
