@@ -17,6 +17,7 @@ import { memos } from './routes/memos';
 import { BUDGET, MEMO } from './kinds';
 import { categories } from './routes/categories';
 import { transactions } from './routes/transactions';
+import { memoStats } from './routes/stats';
 
 const app = new Hono<AppEnv>();
 
@@ -182,6 +183,11 @@ function memoWebHost(request: Request, env: Env, ctx: ExecutionContext): Promise
 export default {
   fetch: (request: Request, env: Env, ctx: ExecutionContext) => {
     const url = new URL(request.url);
+    // 한지붕 메모 사용 기록: 리포트 서버(report-api)가 서비스 바인딩으로 https://memo/api/stats 를 부른다.
+    // 밖에서는 api.ohsangplay.com/onehouse/memo/stats (둘 다 MEMO_STATS_KEY 필요)
+    if ((url.hostname === 'memo' && url.pathname === '/api/stats') || url.pathname === '/onehouse/memo/stats') {
+      return memoStats(request, env);
+    }
     if (url.hostname === MEMO_WEB_HOST) return memoWebHost(request, env, ctx);
     // 처음 열었던 웹 주소 → 새 주소로
     if (/^\/onehouse\/memo\/web(\/|$)/.test(url.pathname)) {

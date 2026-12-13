@@ -263,7 +263,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
     }
 
     // 웹(PC) 첫 화면: 한지붕 가계부 웹과 같은 모양 (왼쪽 폰 앱으로 로그인 QR·번호, 오른쪽 앱 없이 쓰기)
-    if (notebooks.isEmpty && kIsWeb) {
+    if (notebooks.isEmpty && kIsWeb && AppConfig.webPcLogin) {
       return WebStartView(
         services: app,
         privacyUrl: privacyUrl(app.api),
@@ -483,7 +483,11 @@ class _WebBrowserCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      linked ? '공용 PC라면 다 쓴 뒤 로그아웃해 주세요' : '폰에서 쓰던 메모집은 "폰 앱으로 로그인"으로 열어요',
+                      linked
+                          ? '공용 PC라면 다 쓴 뒤 로그아웃해 주세요'
+                          : AppConfig.webPcLogin
+                              ? '폰에서 쓰던 메모집은 "폰 앱으로 로그인"으로 열어요'
+                              : '공용 PC라면 다 쓴 뒤 연결을 끊어 주세요',
                       style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ],
@@ -493,7 +497,7 @@ class _WebBrowserCard extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!linked) ...[
+                if (!linked && AppConfig.webPcLogin) ...[
                   FilledButton.icon(
                     onPressed: onPhoneLogin,
                     icon: const Icon(Icons.qr_code_2, size: 18),

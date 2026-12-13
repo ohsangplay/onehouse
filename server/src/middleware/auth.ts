@@ -20,6 +20,23 @@ export function webToken(c: Context<AppEnv>): string {
   return getCookie(c, WEB_COOKIE) ?? '';
 }
 
+/**
+ * 한지붕 메모 요청이면 "오늘 이 기기가 썼다"를 한 줄 남긴다 (날짜별 사용자 수, src/routes/stats.ts).
+ * 메모 요청: api.ohsangplay.com/onehouse/memo/... 또는 웹(1h-memo.ohsangplay.com/api/...). 가계부 요청은 남기지 않는다.
+ */
+function recordMemoActive(c: Context<AppEnv>, deviceId: string) {
+  const base = c.req.header('x-onehouse-base') ?? '';
+  if (!base.endsWith('/memo') && base !== '/api') return;
+  const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const web = c.req.header(WEB_HEADER) === '1' ? 1 : 0;
+  c.executionCtx.waitUntil(
+    c.env.DB.prepare('INSERT OR IGNORE INTO memo_active (day, device_id, web) VALUES (?, ?, ?)')
+      .bind(day, deviceId, web)
+      .run()
+      .catch((err) => console.error('memo_active', err)),
+  );
+}
+
 /** Authorization: Bearer <기기 토큰> (앱) 또는 웹 쿠키 → c.var.device */
 export const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
   const header = c.req.header('Authorization') ?? '';
@@ -53,6 +70,8 @@ export const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
   } else {
     c.set('device', device);
   }
+  // 메모 사용 기록: 브라우저는 그 브라우저(웹)로 센다
+  recordMemoActive(c, device.id);
   await next();
 });
 
