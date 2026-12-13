@@ -113,10 +113,14 @@ try {
   // ── 빠른 입력: 금액·메모 → Enter
   const amount = page.getByRole('textbox', { name: /금액/ }).first();
   await amount.click();
+  await page.waitForTimeout(400);
   await page.keyboard.insertText('8500');
+  await page.waitForTimeout(400);
   const memo = page.getByRole('textbox', { name: /메모/ }).first();
   await memo.click();
+  await page.waitForTimeout(400);
   await page.keyboard.insertText('약국');
+  await page.waitForTimeout(400);
   await page.keyboard.press('Enter');
   await text('약국').waitFor({ timeout: 15_000 });
   const month = await api(mom.token, 'GET', `${L}/transactions?month=${ym}`);
