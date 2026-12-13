@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
@@ -29,3 +30,16 @@ const budgetSpace = SpaceConfig(
 
 /// 초대 링크가 앱을 여는 주소: onehouse-budget://join?code=XXXX-XXXX (scripts/flutter_platforms.sh가 등록)
 const inviteScheme = 'onehouse-budget';
+
+/// 웹 버전 화면(PC 첫 화면·왼쪽 목록·로그인/로그아웃)을 쓰는지.
+/// CI 앱 화면 테스트·스토어 스크린샷(E2E)은 웹으로 돌려도 폰 앱 화면 그대로, WEB_UI를 켜면 웹 화면
+const webUi = kIsWeb && (!bool.fromEnvironment('E2E') || bool.fromEnvironment('WEB_UI'));
+
+/// 웹(PC)에서 "폰 앱으로 로그인"(QR·로그인 번호)을 보여 줄지.
+/// 폰 앱 1.2.0(💻 PC 로그인)이 스토어에 나오기 전까지 운영 웹 빌드는 false (deploy.yml).
+/// false면 웹 첫 화면은 초대코드 참여·새 가계부만. 꺼 둔 동안에도 주소에 ?pc=1 을 붙이면 보인다 (TestFlight 시험용)
+const _webPcLoginBuild = bool.fromEnvironment('WEB_PC_LOGIN', defaultValue: true);
+final webPcLogin = _webPcLoginBuild || Uri.base.queryParameters['pc'] == '1';
+
+/// 화면 미리보기 전용(web-preview-budget.yml): 웹 빌드로 폰 앱 화면(새 기능 안내·PC 로그인 버튼)을 찍는다
+const phonePreview = bool.fromEnvironment('PHONE_PREVIEW');

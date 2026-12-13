@@ -9,6 +9,7 @@ on:
     paths:
       - 'server/**'
       - 'apps/memo/**'
+      - 'apps/budget/**'
       - 'packages/onehouse_core/**'
       - 'scripts/flutter_platforms.sh'
       - '.github/workflows/deploy.yml'
@@ -36,6 +37,8 @@ jobs:
       MEMO_FCM_SERVICE_ACCOUNT: ${{ secrets.MEMO_FCM_SERVICE_ACCOUNT }}
       # 한지붕 메모 사용 기록 비밀번호 (리포트 저장소 osp-report의 KEY_MEMO와 같은 값). 없으면 기록 보기가 막힌 채 배포
       MEMO_STATS_KEY: ${{ secrets.MEMO_STATS_KEY }}
+      # 한지붕 가계부 사용 기록 비밀번호 (리포트 저장소 osp-report의 KEY_BUDGET과 같은 값). 없으면 기록 보기가 막힌 채 배포
+      BUDGET_STATS_KEY: ${{ secrets.BUDGET_STATS_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,6 +64,19 @@ jobs:
           cp -r build/web ../../server/public/_memo_web
           du -sh ../../server/public/_memo_web
           ls ../../server/public/_memo_web | head -20
+
+      # 한지붕 가계부 웹 버전 (1h-budget.ohsangplay.com)
+      - name: 가계부 웹 빌드
+        run: |
+          set -eo pipefail
+          bash scripts/flutter_platforms.sh apps/budget budget "한지붕 가계부" web
+          cd apps/budget
+          flutter pub get
+          # WEB_PC_LOGIN: 폰 앱 1.2.0(PC 로그인)이 스토어에 나오면 true로 바꾼다 (그 전엔 ?pc=1 로만 보임)
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-budget.ohsangplay.com/api --dart-define=WEB_PC_LOGIN=false
+          rm -rf ../../server/public/_budget_web
+          cp -r build/web ../../server/public/_budget_web
+          du -sh ../../server/public/_budget_web
 
       - name: Deploy to Cloudflare
         id: deploy
@@ -116,6 +132,12 @@ jobs:
           else
             echo "메모 사용 기록: 저장소 Secrets에 MEMO_STATS_KEY 가 없어 기록 보기가 막혀 있어요."
           fi
+          if [ -n "$BUDGET_STATS_KEY" ]; then
+            printf '%s' "$BUDGET_STATS_KEY" | npx wrangler secret put BUDGET_STATS_KEY
+            echo "가계부 사용 기록: BUDGET_STATS_KEY 설정함"
+          else
+            echo "가계부 사용 기록: 저장소 Secrets에 BUDGET_STATS_KEY 가 없어 기록 보기가 막혀 있어요."
+          fi
           URL=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy-out.txt | head -1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "배포 주소: $URL"
@@ -158,6 +180,15 @@ jobs:
             check "웹 주소의 /api 로 웹 세션 만들기" $r
           else
             echo "⚠️ 메모 웹 버전 ($WEB) 이 아직 안 열려요. Cloudflare DNS에 1h-memo 레코드(프록시)가 있는지 확인"
+          fi
+          # 가계부 웹 버전: https://1h-budget.ohsangplay.com (DNS 레코드가 아직 없으면 경고만)
+          BWEB=https://1h-budget.ohsangplay.com/
+          if curl -s --max-time 15 "$BWEB" | grep -q 'main.dart.js\|flutter_bootstrap.js'; then
+            echo "✓ 가계부 웹 버전 ($BWEB)"
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'x-onehouse-web: 1' "${BWEB}api/devices/web-session")" = "201" ] && r=yes || r=no
+            check "가계부 웹 주소의 /api 로 웹 세션 만들기" $r
+          else
+            echo "⚠️ 가계부 웹 버전 ($BWEB) 이 아직 안 열려요. Cloudflare DNS에 1h-budget 레코드(프록시)가 있는지 확인"
           fi
           [ "$(curl -s -o /dev/null -w '%{http_code}' "https://api.ohsangplay.com/onehouse/memo/web/")" = "301" ] && r=yes || r=no
           check "예전 웹 주소 → 새 주소로 이동" $r

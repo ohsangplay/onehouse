@@ -264,4 +264,57 @@ ok('가계부 삭제', r.status === 200, r);
 r = await call(ownerNew.token, 'GET', L);
 ok('삭제된 가계부는 404', r.status === 404, r);
 
+// 가계부 웹: 폰 앱 계정으로 PC 로그인 (QR · 로그인 번호). 운영과 같이 /onehouse/budget 경로로
+{
+  // CI는 BASE가 이미 /onehouse/budget 으로 끝난다
+  const P = BASE.endsWith('/onehouse/budget') ? '' : '/onehouse/budget';
+  const web = async (method, path, body, cookie) => {
+    const res = await fetch(BASE + P + path, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-onehouse-web': '1', ...(cookie ? { Cookie: cookie } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, json: text ? JSON.parse(text) : {}, setCookie: res.headers.get('set-cookie') ?? '' };
+  };
+  const phone = await newDevice();
+  r = await call(phone.token, 'POST', `${P}/ledgers`, { name: '웹 로그인 가계부', nickname: '엄마' });
+  const WL = `/ledgers/${r.json.ledger.id}`;
+  r = await web('POST', '/devices/web-session');
+  const ck = r.setCookie.match(/oh_memo_web=[^;]+/)[0];
+  r = await web('POST', '/devices/web-login/qr', null, ck);
+  ok('가계부 PC: QR은 가계부 앱 주소', r.status === 201 && r.json.qr.startsWith('onehouse-budget://pc-login?r='), r);
+  const qr = r.json.id;
+  r = await call(phone.token, 'POST', `${P}/devices/web-login/qr/${qr}/approve`);
+  ok('가계부 폰: QR 승인', r.status === 200, r);
+  r = await web('GET', WL, null, ck);
+  ok('가계부 PC: 폰의 가계부 열기', r.status === 200 && r.json.member?.nickname === '엄마', r);
+  r = await web('POST', `${WL}/transactions`, { type: 'expense', amount: 12000, spent_at: '2026-12-13', memo: 'PC에서 씀' }, ck);
+  ok('가계부 PC: 내역 쓰기 (폰과 같은 멤버)', r.status === 201, r);
+  r = await web('POST', '/devices/web-logout', null, ck);
+  ok('가계부 PC 로그아웃은 가계부에서 나가지 않음', r.status === 200 && r.json.logged_out === true, r);
+  r = await call(phone.token, 'GET', WL);
+  ok('가계부 폰은 그대로', r.status === 200, r);
+}
+
+// 사용 기록 (리포트 사이트가 보는 GET /stats). 서버를 --var BUDGET_STATS_KEY:<값> 으로 띄웠을 때만
+if (process.env.STATS_KEY && BASE.endsWith('/onehouse/budget')) {
+  const stats = (key) => fetch(`${BASE}/stats?days=3`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  let res = await stats('');
+  ok('가계부 기록: 비밀번호 없으면 401', res.status === 401, res.status);
+  res = await stats('wrong');
+  ok('가계부 기록: 틀린 비밀번호 401', res.status === 401, res.status);
+  res = await stats(process.env.STATS_KEY);
+  const s = await res.json();
+  const today = s.to;
+  const sum = (ev, k) => s.counts.filter((c) => c.ev === ev && c.day === today && (!k || c.k === k)).reduce((a, c) => a + c.n, 0);
+  ok('가계부 기록: 오늘 새 가계부·내역·참여', s.app === 'budget' && sum('lg_new') >= 1 && sum('txn_new') >= 1 && sum('join_req') >= 1, s.counts);
+  ok('가계부 기록: 오늘 쓴 기기 (앱·웹)', sum('open') >= 2 && s.devices.some((d) => d.day === today && d.plat === 'web'), s.devices);
+  ok('가계부 기록: PC 로그인', sum('pc_login', 'qr') >= 1, s.counts);
+  ok('가계부 기록: 지금 숫자', s.totals.ledgers >= 1 && s.totals.users >= 1 && s.totals.txns >= 1 && typeof s.totals.by_members === 'object', s.totals);
+  ok('가계부 기록: 금액·이름·닉네임 없음', !JSON.stringify(s).includes('엄마') && !JSON.stringify(s).includes('웹 로그인 가계부'), null);
+  res = await fetch(BASE.replace('/onehouse/budget', '/onehouse/memo') + '/stats', { headers: { Authorization: `Bearer ${process.env.STATS_KEY}` } });
+  ok('가계부 비밀번호로 메모 기록은 못 봄', res.status === 401, res.status);
+}
+
 console.log(`\n모든 단계 통과 (${step}개)`);

@@ -1,7 +1,7 @@
 name: budget
 description: "한지붕 가계부 - 함께 쓰는 공유 가계부"
 publish_to: "none"
-version: 1.1.0+1
+version: 1.2.0+1
 
 environment:
   sdk: ^3.5.0
@@ -18,6 +18,11 @@ dependencies:
   firebase_messaging: ^16.0.0
   google_mobile_ads: ^8.0.0
   http: ^1.2.2
+  # PC 로그인: 폰에서 PC 화면의 QR 찍기 / 웹(PC)에서 QR 보여주기
+  mobile_scanner: ^7.0.0
+  qr_flutter: ^4.1.0
+  # 새 기능 안내를 기기마다 한 번만
+  shared_preferences: ^2.3.2
   onehouse_core:
     path: ../../packages/onehouse_core
 

@@ -15,6 +15,8 @@ export type Env = {
   MEMO_FCM_SERVICE_ACCOUNT?: string;
   /** 한지붕 메모 사용 기록 비밀번호 (wrangler secret). 리포트 서버(report-api)가 이 값으로 GET /api/stats 를 부른다. 없으면 기록 보기를 막는다 */
   MEMO_STATS_KEY?: string;
+  /** 한지붕 가계부 사용 기록 비밀번호 (wrangler secret). 리포트 서버가 GET https://budget/api/stats 로 부른다. 없으면 기록 보기를 막는다 */
+  BUDGET_STATS_KEY?: string;
 };
 
 /** 공간 종류: 한지붕 가계부(budget) / 한지붕 메모(memo). DB 테이블 이름은 처음 만든 가계부 기준(ledgers)을 그대로 쓴다 */

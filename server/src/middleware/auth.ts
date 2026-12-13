@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { AppEnv, DeviceRow, LedgerRow, MemberRow, Role } from '../types';
 import { sha256 } from '../lib/crypto';
+import { appOf, fromApp } from '../lib/app';
 import { ApiError, forbidden, notFound, now } from '../lib/http';
 import { type KindConfig, at, obj } from '../kinds';
 
@@ -21,19 +22,20 @@ export function webToken(c: Context<AppEnv>): string {
 }
 
 /**
- * 한지붕 메모 요청이면 "오늘 이 기기가 썼다"를 한 줄 남긴다 (날짜별 사용자 수, src/routes/stats.ts).
- * 메모 요청: api.ohsangplay.com/onehouse/memo/... 또는 웹(1h-memo.ohsangplay.com/api/...). 가계부 요청은 남기지 않는다.
+ * 앱·웹 요청이면 "오늘 이 기기가 그 앱을 썼다"를 한 줄 남긴다 (날짜별 사용자 수, src/routes/stats.ts).
+ *   한지붕 메모: memo_active (api…/onehouse/memo, 웹 1h-memo…/api)
+ *   한지붕 가계부: budget_active (api…/onehouse/budget, 웹 1h-budget…/api)
  */
-function recordMemoActive(c: Context<AppEnv>, deviceId: string) {
-  const base = c.req.header('x-onehouse-base') ?? '';
-  if (!base.endsWith('/memo') && base !== '/api') return;
+function recordActive(c: Context<AppEnv>, deviceId: string) {
+  if (!fromApp(c)) return;
+  const table = appOf(c).kind === 'budget' ? 'budget_active' : 'memo_active';
   const day = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const web = c.req.header(WEB_HEADER) === '1' ? 1 : 0;
   c.executionCtx.waitUntil(
-    c.env.DB.prepare('INSERT OR IGNORE INTO memo_active (day, device_id, web) VALUES (?, ?, ?)')
+    c.env.DB.prepare(`INSERT OR IGNORE INTO ${table} (day, device_id, web) VALUES (?, ?, ?)`)
       .bind(day, deviceId, web)
       .run()
-      .catch((err) => console.error('memo_active', err)),
+      .catch((err) => console.error(table, err)),
   );
 }
 
@@ -70,8 +72,8 @@ export const requireDevice = createMiddleware<AppEnv>(async (c, next) => {
   } else {
     c.set('device', device);
   }
-  // 메모 사용 기록: 브라우저는 그 브라우저(웹)로 센다
-  recordMemoActive(c, device.id);
+  // 사용 기록: 브라우저는 그 브라우저(웹)로 센다
+  recordActive(c, device.id);
   await next();
 });
 

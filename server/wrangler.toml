@@ -12,6 +12,8 @@ routes = [
   { pattern = "api.ohsangplay.com/onehouse/*", zone_name = "ohsangplay.com" },
   # 한지붕 메모 웹 버전 (DNS에 1h-memo 레코드가 프록시(주황 구름)로 있어야 한다)
   { pattern = "1h-memo.ohsangplay.com/*", zone_name = "ohsangplay.com" },
+  # 한지붕 가계부 웹 버전 (DNS에 1h-budget 레코드가 프록시(주황 구름)로 있어야 한다)
+  { pattern = "1h-budget.ohsangplay.com/*", zone_name = "ohsangplay.com" },
 ]
 
 # 한지붕 메모 웹 버전: https://1h-memo.ohsangplay.com/

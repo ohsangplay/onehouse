@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { deleteCookie, setCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import type { AppEnv, DeviceRow } from '../types';
+import { appOf } from '../lib/app';
 import { newId, normalizeCode, randomCode, randomToken, sha256 } from '../lib/crypto';
 import { ApiError, badRequest, conflict, notFound, now, readJson, reqStr } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
@@ -9,6 +10,7 @@ import { WEB_COOKIE, WEB_HEADER, WEB_LOGIN_IDLE_DAYS, requireDevice, webToken } 
 import { pushLater, sendPush } from '../lib/push';
 
 const TRANSFER_CODE_MINUTES = 10;
+
 
 export const devices = new Hono<AppEnv>();
 
@@ -147,7 +149,7 @@ devices.delete('/push-token', requireDevice, async (c) => {
   return c.json({ ok: true });
 });
 
-// ── 웹 버전 (한지붕 메모) ─────────────────────────────────
+// ── 웹 버전 (한지붕 메모·가계부) ─────────────────────────────────
 // 브라우저 하나 = 기기 계정 하나 = 메모집에서는 새 멤버 한 명 (폰과 따로, 초대코드 + 방장 승인으로 참여).
 // 토큰은 응답 본문에 주지 않고 httpOnly 쿠키로만 심는다 (사파리가 7일 뒤 지우는 브라우저 저장소 대신,
 // 웹페이지 코드가 읽을 수 없어 훔쳐 가기도 어렵다). 쿠키는 /onehouse/memo 아래에서만 오간다.
@@ -226,10 +228,11 @@ devices.post('/web-logout', requireDevice, async (c) => {
     .all<{ name: string }>();
   if (owned.length > 0) {
     const names = owned.map((r) => `'${r.name}'`).join(', ');
+    const noun = appOf(c).noun;
     throw new ApiError(
       409,
       'owner_cannot_disconnect',
-      `${names} 메모집의 방장이라 연결을 끊을 수 없어요. 방장을 넘기거나 메모집을 삭제한 뒤 다시 시도해 주세요.`,
+      `${names} ${noun}의 방장이라 연결을 끊을 수 없어요. 방장을 넘기거나 ${noun}을(를) 삭제한 뒤 다시 시도해 주세요.`,
       { owned: owned.map((r) => r.name) },
     );
   }
@@ -342,7 +345,7 @@ devices.post('/web-login/qr', requireDevice, async (c) => {
   )
     .bind(id, c.var.self.id, now(), exp)
     .run();
-  return c.json({ id, expires_at: exp, qr: `onehouse-memo://pc-login?r=${id}` }, 201);
+  return c.json({ id, expires_at: exp, qr: `${appOf(c).scheme}://pc-login?r=${id}` }, 201);
 });
 
 /** PC가 몇 초마다: 폰에서 승인됐는지 */
@@ -431,11 +434,12 @@ devices.post('/web-login/code/claim', requireDevice, async (c) => {
     .run();
   // 폰에 알림: 다른 사람이 번호를 엿봤을 수도 있으니 알려 준다
   const label = browserLabel(c);
+  const app = appOf(c);
   pushLater(c, async (env) => {
     const { results } = await env.DB.prepare('SELECT token FROM push_tokens WHERE device_id = ?').bind(phone.id).all<{ token: string }>();
-    await sendPush(env, 'memo', results.map((r) => r.token), {
+    await sendPush(env, app.kind, results.map((r) => r.token), {
       title: '새 PC에서 로그인했어요',
-      body: `${label}에서 한지붕 메모에 로그인했어요. 본인이 아니면 앱의 'PC 로그인'에서 로그아웃해 주세요.`,
+      body: `${label}에서 ${app.name}에 로그인했어요. 본인이 아니면 앱의 'PC 로그인'에서 로그아웃해 주세요.`,
       data: { type: 'web_login' },
     });
   });
