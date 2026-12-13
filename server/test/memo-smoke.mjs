@@ -336,4 +336,21 @@ if (process.env.STATS_KEY) {
   ok('기록: 메모 내용·닉네임은 없음', !JSON.stringify(s).includes('우리집') && !JSON.stringify(s).includes('엄마'), null);
 }
 
+// 사용 기록 (리포트 사이트가 보는 GET /stats). 서버를 --var MEMO_STATS_KEY:<값> 으로 띄웠을 때만
+if (process.env.STATS_KEY) {
+  const stats = (key) => fetch(`${BASE}/stats?days=3`, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
+  let res = await stats('');
+  ok('기록: 비밀번호 없으면 401', res.status === 401, res.status);
+  res = await stats('wrong');
+  ok('기록: 틀린 비밀번호 401', res.status === 401, res.status);
+  res = await stats(process.env.STATS_KEY);
+  const s = await res.json();
+  const today = s.to;
+  const sum = (ev, plat) => s.counts.filter((c) => c.ev === ev && c.day === today && (!plat || c.plat === plat)).reduce((a, c) => a + c.n, 0);
+  ok('기록: 오늘 새 메모집·새 메모·참여 요청', sum('nb_new') >= 2 && sum('game_start') >= 1 && sum('join_req') >= 1 && sum('join_ok') >= 1, s.counts);
+  ok('기록: 오늘 쓴 기기 (앱·웹)', sum('open') >= 3 && sum('open', 'web') >= 1 && s.devices.some((d) => d.day === today), s.devices);
+  ok('기록: 지금 숫자', s.totals.notebooks >= 1 && s.totals.users >= 1 && s.totals.memos >= 1 && typeof s.totals.by_members === 'object', s.totals);
+  ok('기록: 메모 내용·닉네임은 없음', !JSON.stringify(s).includes('우리집') && !JSON.stringify(s).includes('엄마'), null);
+}
+
 console.log(`\n모든 단계 통과 (${step}개)`);
