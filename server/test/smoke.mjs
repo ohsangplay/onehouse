@@ -266,7 +266,8 @@ ok('삭제된 가계부는 404', r.status === 404, r);
 
 // 가계부 웹: 폰 앱 계정으로 PC 로그인 (QR · 로그인 번호). 운영과 같이 /onehouse/budget 경로로
 {
-  const P = '/onehouse/budget';
+  // CI는 BASE가 이미 /onehouse/budget 으로 끝난다
+  const P = BASE.endsWith('/onehouse/budget') ? '' : '/onehouse/budget';
   const web = async (method, path, body, cookie) => {
     const res = await fetch(BASE + P + path, {
       method,

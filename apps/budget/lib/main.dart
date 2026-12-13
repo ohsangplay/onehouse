@@ -22,7 +22,8 @@ void main() {
   // 웹 버전(운영 1h-budget.ohsangplay.com): 같은 주소의 /api 에서 서버가 심은 쿠키로 인증.
   // CI·로컬 웹 미리보기(E2E)는 서버 주소가 달라 쿠키를 못 쓰니 앱처럼 토큰을 쓴다
   const webCookie = kIsWeb && !_e2e;
-  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: webCookie);
+  // 웹 화면 미리보기(E2E + WEB_UI)는 토큰을 쓰면서 웹 표시 머리글만 붙인다 (PC 로그인 QR 만들기 등)
+  final api = ApiClient(baseUrl: AppConfig.apiBaseUrl, webCookie: webCookie || webUi);
   final services = AppServices(api: api, session: DeviceSession(api, webCookie: webCookie), space: budgetSpace);
   runApp(BudgetApp(services: services));
 }
