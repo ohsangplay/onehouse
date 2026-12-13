@@ -5,7 +5,8 @@ import type { AppEnv, DeviceRow } from '../types';
 import { newId, normalizeCode, randomCode, randomToken, sha256 } from '../lib/crypto';
 import { ApiError, badRequest, conflict, notFound, now, readJson, reqStr } from '../lib/http';
 import { rateLimit } from '../lib/rateLimit';
-import { WEB_COOKIE, WEB_HEADER, requireDevice, webToken } from '../middleware/auth';
+import { WEB_COOKIE, WEB_HEADER, WEB_LOGIN_IDLE_DAYS, requireDevice, webToken } from '../middleware/auth';
+import { pushLater, sendPush } from '../lib/push';
 
 const TRANSFER_CODE_MINUTES = 10;
 
@@ -179,10 +180,14 @@ devices.post('/web-session', async (c) => {
     const device = await c.env.DB.prepare('SELECT * FROM devices WHERE token_hash = ?')
       .bind(await sha256(token))
       .first<DeviceRow>();
-    if (device) {
-      await c.env.DB.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?').bind(now(), device.id).run();
+    const idle = device ? Date.now() - Date.parse(device.last_seen_at) : 0;
+    const expired = device?.parent_device_id && idle > WEB_LOGIN_IDLE_DAYS * 24 * 60 * 60 * 1000;
+    if (device && !expired) {
+      await c.env.DB.prepare('UPDATE devices SET last_seen_at = ?, label = ? WHERE id = ?')
+        .bind(now(), browserLabel(c), device.id)
+        .run();
       setWebCookie(c, token);
-      return c.json({ device_id: device.id, created: false });
+      return c.json({ device_id: device.id, created: false, linked: !!device.parent_device_id });
     }
   }
   await rateLimit(c, 'web-session', 30, 3600);
@@ -191,12 +196,12 @@ devices.post('/web-session', async (c) => {
   const ts = now();
   // 웹에는 설치 키가 없다 → 아무도 모르는 무작위 값 (설치 키로 되살리기 불가)
   await c.env.DB.prepare(
-    'INSERT INTO devices (id, install_key_hash, token_hash, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO devices (id, install_key_hash, token_hash, created_at, last_seen_at, label) VALUES (?, ?, ?, ?, ?, ?)',
   )
-    .bind(id, await sha256(`web:${randomToken()}`), await sha256(fresh), ts, ts)
+    .bind(id, await sha256(`web:${randomToken()}`), await sha256(fresh), ts, ts, browserLabel(c))
     .run();
   setWebCookie(c, fresh);
-  return c.json({ device_id: id, created: true }, 201);
+  return c.json({ device_id: id, created: true, linked: false }, 201);
 });
 
 /**
@@ -205,6 +210,13 @@ devices.post('/web-session', async (c) => {
  */
 devices.post('/web-logout', requireDevice, async (c) => {
   requireWebHeader(c);
+  const self = c.var.self;
+  if (self.parent_device_id) {
+    // 폰 계정으로 로그인한 PC: 로그아웃만 (메모집은 폰 계정 그대로)
+    await unlinkBrowser(c.env.DB, self.id);
+    deleteCookie(c, WEB_COOKIE, { path: cookiePath(c), secure: true });
+    return c.json({ ok: true, logged_out: true });
+  }
   const device = c.var.device;
   const { results: owned } = await c.env.DB.prepare(
     `SELECT l.name FROM ledger_members m JOIN ledgers l ON l.id = m.ledger_id
@@ -231,5 +243,226 @@ devices.post('/web-logout', requireDevice, async (c) => {
     c.env.DB.prepare('UPDATE devices SET token_hash = ? WHERE id = ?').bind(await sha256(`gone:${randomToken()}`), device.id),
   ]);
   deleteCookie(c, WEB_COOKIE, { path: cookiePath(c), secure: true });
+  return c.json({ ok: true });
+});
+
+// ── 폰 앱 계정으로 PC 로그인 (QR · 로그인 번호) ─────────────────
+// 로그인된 브라우저는 parent_device_id = 폰 기기 → 서버는 그 브라우저 요청을 폰 계정으로 처리한다 (middleware/auth.ts).
+// 요청은 3분 유효, 한 번만. 로그인 번호는 해시로만 저장하고 IP당 시도 횟수를 제한한다.
+
+const LOGIN_TTL_MS = 3 * 60 * 1000;
+
+function browserLabel(c: Context<AppEnv>): string {
+  const ua = c.req.header('User-Agent') ?? '';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /Whale\//.test(ua)
+      ? '웨일'
+      : /SamsungBrowser\//.test(ua)
+        ? '삼성 인터넷'
+        : /Chrome\//.test(ua)
+          ? 'Chrome'
+          : /Firefox\//.test(ua)
+            ? 'Firefox'
+            : /Safari\//.test(ua)
+              ? 'Safari'
+              : '브라우저';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /iPad|Macintosh.*Mobile/.test(ua)
+      ? 'iPad'
+      : /Mac OS X|Macintosh/.test(ua)
+        ? 'Mac'
+        : /Android/.test(ua)
+          ? 'Android'
+          : /iPhone/.test(ua)
+            ? 'iPhone'
+            : /Linux|CrOS/.test(ua)
+              ? 'Linux'
+              : '';
+  return os ? `${browser} · ${os}` : browser;
+}
+
+async function unlinkBrowser(db: D1Database, deviceId: string) {
+  await db
+    .prepare('UPDATE devices SET token_hash = ?, parent_device_id = NULL WHERE id = ?')
+    .bind(await sha256(`logout:${randomToken()}`), deviceId)
+    .run();
+}
+
+/** 폰(앱)에서 온 요청만: 웹이거나 이미 다른 폰에 로그인된 기기는 안 됨 */
+function requirePhone(c: Context<AppEnv>) {
+  if (c.req.header(WEB_HEADER) === '1' || c.var.self.parent_device_id) {
+    throw badRequest('phone_only', '폰 앱에서만 할 수 있어요.');
+  }
+}
+
+async function linkBrowser(c: Context<AppEnv>, webDeviceId: string, phone: DeviceRow) {
+  if (webDeviceId === phone.id) throw badRequest('same_device', '같은 기기예요.');
+  await c.env.DB.prepare('UPDATE devices SET parent_device_id = ?, last_seen_at = ? WHERE id = ?')
+    .bind(phone.id, now(), webDeviceId)
+    .run();
+}
+
+function expiresAt() {
+  return new Date(Date.now() + LOGIN_TTL_MS).toISOString();
+}
+
+function sixDigits(): string {
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+  return n.toString().padStart(6, '0');
+}
+
+type LoginRow = {
+  id: string;
+  kind: 'qr' | 'code';
+  web_device_id: string | null;
+  phone_device_id: string | null;
+  status: 'pending' | 'done';
+  expires_at: string;
+};
+
+async function loadLogin(c: Context<AppEnv>, id: string): Promise<LoginRow> {
+  const row = await c.env.DB.prepare('SELECT * FROM web_login_requests WHERE id = ?').bind(id).first<LoginRow>();
+  if (!row) throw notFound('login_not_found', '로그인 요청을 찾지 못했어요. 새로 만들어 주세요.');
+  return row;
+}
+
+const loginStatus = (r: LoginRow) => (r.status === 'done' ? 'done' : Date.parse(r.expires_at) < Date.now() ? 'expired' : 'pending');
+
+// ① QR: PC가 요청을 만들어 QR로 보여주고, 폰이 찍어서 승인한다
+
+devices.post('/web-login/qr', requireDevice, async (c) => {
+  requireWebHeader(c);
+  await rateLimit(c, 'web-login-qr', 60, 3600);
+  const id = randomToken();
+  const exp = expiresAt();
+  await c.env.DB.prepare(
+    "INSERT INTO web_login_requests (id, kind, web_device_id, created_at, expires_at) VALUES (?, 'qr', ?, ?, ?)",
+  )
+    .bind(id, c.var.self.id, now(), exp)
+    .run();
+  return c.json({ id, expires_at: exp, qr: `onehouse-memo://pc-login?r=${id}` }, 201);
+});
+
+/** PC가 몇 초마다: 폰에서 승인됐는지 */
+devices.get('/web-login/qr/:id', requireDevice, async (c) => {
+  const row = await loadLogin(c, c.req.param('id'));
+  if (row.kind !== 'qr' || row.web_device_id !== c.var.self.id) throw notFound('login_not_found', '로그인 요청을 찾지 못했어요.');
+  return c.json({ status: loginStatus(row) });
+});
+
+/** 폰이 QR을 찍으면: 어떤 PC인지 보여주고 확인받는다 */
+devices.get('/web-login/qr/:id/info', requireDevice, async (c) => {
+  requirePhone(c);
+  const row = await loadLogin(c, c.req.param('id'));
+  if (row.kind !== 'qr') throw notFound('login_not_found', '로그인 요청을 찾지 못했어요.');
+  const web = await c.env.DB.prepare('SELECT label FROM devices WHERE id = ?').bind(row.web_device_id).first<{ label: string | null }>();
+  return c.json({ status: loginStatus(row), label: web?.label ?? '브라우저', expires_at: row.expires_at });
+});
+
+devices.post('/web-login/qr/:id/approve', requireDevice, async (c) => {
+  requirePhone(c);
+  const row = await loadLogin(c, c.req.param('id'));
+  if (row.kind !== 'qr' || !row.web_device_id) throw notFound('login_not_found', '로그인 요청을 찾지 못했어요.');
+  const status = loginStatus(row);
+  if (status === 'done') throw conflict('already_used', '이미 로그인에 쓴 QR이에요. PC에서 새 QR을 띄워 주세요.');
+  if (status === 'expired') throw conflict('expired', 'QR 유효 시간(3분)이 지났어요. PC에서 새 QR을 띄워 주세요.');
+  await linkBrowser(c, row.web_device_id, c.var.device);
+  await c.env.DB.prepare("UPDATE web_login_requests SET status = 'done', phone_device_id = ? WHERE id = ?")
+    .bind(c.var.device.id, row.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+// ② 로그인 번호: 폰이 6자리 번호를 만들고, PC에 입력한다
+
+devices.post('/web-login/code', requireDevice, async (c) => {
+  requirePhone(c);
+  const phone = c.var.device;
+  await rateLimit(c, 'web-login-code', 30, 3600);
+  // 한 폰에 살아 있는 번호는 하나만
+  await c.env.DB.prepare("DELETE FROM web_login_requests WHERE phone_device_id = ? AND kind = 'code' AND status = 'pending'")
+    .bind(phone.id)
+    .run();
+  const id = newId();
+  const code = sixDigits();
+  const exp = expiresAt();
+  await c.env.DB.prepare(
+    "INSERT INTO web_login_requests (id, kind, code_hash, phone_device_id, created_at, expires_at) VALUES (?, 'code', ?, ?, ?, ?)",
+  )
+    .bind(id, await sha256(`login:${code}`), phone.id, now(), exp)
+    .run();
+  return c.json({ id, code, expires_at: exp }, 201);
+});
+
+/** 폰이 몇 초마다: PC에서 번호를 입력했는지 */
+devices.get('/web-login/code/:id', requireDevice, async (c) => {
+  requirePhone(c);
+  const row = await loadLogin(c, c.req.param('id'));
+  if (row.kind !== 'code' || row.phone_device_id !== c.var.device.id) throw notFound('login_not_found', '로그인 요청을 찾지 못했어요.');
+  const web = row.web_device_id
+    ? await c.env.DB.prepare('SELECT label FROM devices WHERE id = ?').bind(row.web_device_id).first<{ label: string | null }>()
+    : null;
+  return c.json({ status: loginStatus(row), label: web?.label ?? null });
+});
+
+devices.post('/web-login/code/claim', requireDevice, async (c) => {
+  requireWebHeader(c);
+  // 번호 맞히기 막기: IP당 10분에 10번
+  await rateLimit(c, 'web-login-claim', 10, 600);
+  const body = await readJson(c);
+  const code = String(body.code ?? '').replace(/\D/g, '');
+  if (code.length !== 6) throw badRequest('invalid_code', '폰 앱에 나온 6자리 번호를 입력해 주세요.');
+  const row = await c.env.DB.prepare(
+    "SELECT * FROM web_login_requests WHERE code_hash = ? AND kind = 'code' AND status = 'pending' AND expires_at > ?",
+  )
+    .bind(await sha256(`login:${code}`), now())
+    .first<LoginRow>();
+  if (!row || !row.phone_device_id) {
+    throw badRequest('wrong_code', '번호가 맞지 않거나 시간이 지났어요. 폰 앱에서 새 번호를 받아 주세요.');
+  }
+  const phone = await c.env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(row.phone_device_id).first<DeviceRow>();
+  if (!phone) throw badRequest('wrong_code', '번호가 맞지 않거나 시간이 지났어요.');
+  const self = c.var.self;
+  await linkBrowser(c, self.id, phone);
+  await c.env.DB.prepare("UPDATE web_login_requests SET status = 'done', web_device_id = ? WHERE id = ?")
+    .bind(self.id, row.id)
+    .run();
+  // 폰에 알림: 다른 사람이 번호를 엿봤을 수도 있으니 알려 준다
+  const label = browserLabel(c);
+  pushLater(c, async (env) => {
+    const { results } = await env.DB.prepare('SELECT token FROM push_tokens WHERE device_id = ?').bind(phone.id).all<{ token: string }>();
+    await sendPush(env, 'memo', results.map((r) => r.token), {
+      title: '새 PC에서 로그인했어요',
+      body: `${label}에서 한지붕 메모에 로그인했어요. 본인이 아니면 앱의 'PC 로그인'에서 로그아웃해 주세요.`,
+      data: { type: 'web_login' },
+    });
+  });
+  return c.json({ ok: true });
+});
+
+// ③ 폰에서 로그인된 PC 보기·로그아웃시키기
+
+devices.get('/web-links', requireDevice, async (c) => {
+  requirePhone(c);
+  const { results } = await c.env.DB.prepare(
+    'SELECT id, label, last_seen_at FROM devices WHERE parent_device_id = ? ORDER BY last_seen_at DESC',
+  )
+    .bind(c.var.device.id)
+    .all<{ id: string; label: string | null; last_seen_at: string }>();
+  return c.json({
+    browsers: results.map((r) => ({ id: r.id, label: r.label ?? '브라우저', last_seen_at: r.last_seen_at })),
+    idle_days: WEB_LOGIN_IDLE_DAYS,
+  });
+});
+
+devices.delete('/web-links/:id', requireDevice, async (c) => {
+  requirePhone(c);
+  const row = await c.env.DB.prepare('SELECT id FROM devices WHERE id = ? AND parent_device_id = ?')
+    .bind(c.req.param('id'), c.var.device.id)
+    .first<{ id: string }>();
+  if (!row) throw notFound('login_not_found', '로그인된 PC를 찾지 못했어요.');
+  await unlinkBrowser(c.env.DB, row.id);
   return c.json({ ok: true });
 });

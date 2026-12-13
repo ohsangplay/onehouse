@@ -31,6 +31,9 @@ export type DeviceRow = {
   token_hash: string;
   created_at: string;
   last_seen_at: string;
+  /** 웹: 폰 계정으로 로그인된 브라우저면 그 폰의 기기 id */
+  parent_device_id: string | null;
+  label: string | null;
 };
 
 export type LedgerRow = {
@@ -61,7 +64,10 @@ export type MemberRow = {
 };
 
 export type Vars = {
+  /** 요청한 계정 (폰으로 로그인된 브라우저면 그 폰의 기기) */
   device: DeviceRow;
+  /** 실제로 요청한 기기 (브라우저 자신). 폰 로그인이 아니면 device와 같다 */
+  self: DeviceRow;
   ledger: LedgerRow;
   member: MemberRow;
 };

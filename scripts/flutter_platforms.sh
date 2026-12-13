@@ -64,6 +64,9 @@ if plist.exists():
     # 초대 링크로 앱 열기 (app_links 패키지가 받음, Flutter 기본 딥링크는 끔)
     data['CFBundleURLTypes'] = [{'CFBundleURLName': f'com.ohsang.util.onehouse.{sys.argv[2]}', 'CFBundleURLSchemes': [scheme]}]
     data['FlutterDeepLinkingEnabled'] = False
+    if sys.argv[2] == 'memo':
+        # PC 로그인: 폰 카메라로 PC 화면의 QR을 찍는다 (mobile_scanner)
+        data['NSCameraUsageDescription'] = 'PC에서 한지붕 메모에 로그인할 때 PC 화면의 QR 코드를 찍어요.'
     plist.write_bytes(plistlib.dumps(data))
 
 pbx = pathlib.Path('ios/Runner.xcodeproj/project.pbxproj')

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # 태블릿 화면 작업 브랜치에 올리면 바로 찍는다
   push:
-    branches: [memo-tablet, memo-web]
+    branches: [memo-tablet, memo-web, memo-pc-login]
 
 permissions:
   contents: write
@@ -48,7 +48,7 @@ jobs:
           npx playwright install --with-deps chromium > /dev/null
           mkdir -p ../out
           case "${GITHUB_REF_NAME}" in
-            memo-web) SCRIPT=web-memo.mjs ;;
+            memo-web|memo-pc-login) SCRIPT=web-memo.mjs ;;
             *) SCRIPT=tablet-memo.mjs ;;
           esac
           OUT=../out node "$SCRIPT" 2>&1 | tee ../out/capture.log

@@ -30,7 +30,7 @@ app.use('*', async (c, next) => {
   const allowed = c.env.ALLOW_WEB_ORIGINS;
   if (!allowed) return next();
   const origin = allowed === '*' ? '*' : allowed.split(',').map((s) => s.trim());
-  return cors({ origin, allowHeaders: ['Content-Type', 'Authorization'] })(c, next);
+  return cors({ origin, allowHeaders: ['Content-Type', 'Authorization', 'X-Onehouse-Web'] })(c, next);
 });
 
 const wantsHtml = (c: Context<AppEnv>) => (c.req.header('Accept') ?? '').includes('text/html');
