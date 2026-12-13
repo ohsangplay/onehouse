@@ -1,0 +1,13 @@
+name: DNS 확인 (임시)
+on:
+  push:
+    branches: [dns-check]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for h in 1h-budget.ohsangplay.com 1h-memo.ohsangplay.com; do
+            echo "== $h"; dig +short A $h; dig +short AAAA $h | head -2
+            curl -s -o /dev/null -w 'HTTP %{http_code}  server=%header{server}\n' --max-time 20 https://$h/ || echo "연결 실패"
+          done
