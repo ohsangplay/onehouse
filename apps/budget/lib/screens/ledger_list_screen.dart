@@ -350,7 +350,7 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            if (!services.session.webLinked)
+                            if (!services.session.webLinked && webPcLogin)
                               TextButton.icon(
                                 onPressed: _webLogin,
                                 icon: const Icon(Icons.qr_code_2, size: 18),
@@ -453,7 +453,7 @@ class _LedgerListScreenState extends State<LedgerListScreen> {
               return _WebBrowserCard(
                 linked: services.session.webLinked,
                 onDisconnect: _disconnectWeb,
-                onPhoneLogin: _webLogin,
+                onPhoneLogin: webPcLogin ? _webLogin : null,
               );
             }
             final ledger = ledgers[i];
@@ -552,7 +552,7 @@ class _WebBrowserCard extends StatelessWidget {
 
   final bool linked;
   final VoidCallback onDisconnect;
-  final VoidCallback onPhoneLogin;
+  final VoidCallback? onPhoneLogin;
 
   @override
   Widget build(BuildContext context) {
@@ -582,7 +582,7 @@ class _WebBrowserCard extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!linked) ...[
+              if (!linked && onPhoneLogin != null) ...[
                 FilledButton.icon(
                   onPressed: onPhoneLogin,
                   icon: const Icon(Icons.qr_code_2, size: 18),

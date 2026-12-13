@@ -35,6 +35,8 @@ jobs:
       # 푸시 알림: 앱별 Firebase 서비스 계정 JSON (저장소 Secrets). 없으면 그 앱은 알림 없이 배포
       BUDGET_FCM_SERVICE_ACCOUNT: ${{ secrets.BUDGET_FCM_SERVICE_ACCOUNT }}
       MEMO_FCM_SERVICE_ACCOUNT: ${{ secrets.MEMO_FCM_SERVICE_ACCOUNT }}
+      # 한지붕 메모 사용 기록 비밀번호 (리포트 저장소 osp-report의 KEY_MEMO와 같은 값). 없으면 기록 보기가 막힌 채 배포
+      MEMO_STATS_KEY: ${{ secrets.MEMO_STATS_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,7 +56,8 @@ jobs:
           cd apps/memo
           flutter pub get
           # 같은 주소의 /api 로 서버를 부른다 (쿠키가 그대로 붙음)
-          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-memo.ohsangplay.com/api
+          # WEB_PC_LOGIN: 폰 앱 1.0.4(PC 로그인)가 스토어에 나오면 true로 바꿔 웹에 QR·로그인 번호를 보여 준다
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-memo.ohsangplay.com/api --dart-define=WEB_PC_LOGIN=false
           rm -rf ../../server/public/_memo_web
           cp -r build/web ../../server/public/_memo_web
           du -sh ../../server/public/_memo_web
@@ -67,7 +70,8 @@ jobs:
           bash scripts/flutter_platforms.sh apps/budget budget "한지붕 가계부" web
           cd apps/budget
           flutter pub get
-          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-budget.ohsangplay.com/api
+          # WEB_PC_LOGIN: 폰 앱 1.2.0(PC 로그인)이 스토어에 나오면 true로 바꾼다 (그 전엔 ?pc=1 로만 보임)
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-budget.ohsangplay.com/api --dart-define=WEB_PC_LOGIN=false
           rm -rf ../../server/public/_budget_web
           cp -r build/web ../../server/public/_budget_web
           du -sh ../../server/public/_budget_web
@@ -120,6 +124,12 @@ jobs:
               echo "푸시 알림: 저장소 Secrets에 $name 이 없어 그 앱은 알림 없이 배포해요."
             fi
           done
+          if [ -n "$MEMO_STATS_KEY" ]; then
+            printf '%s' "$MEMO_STATS_KEY" | npx wrangler secret put MEMO_STATS_KEY
+            echo "메모 사용 기록: MEMO_STATS_KEY 설정함"
+          else
+            echo "메모 사용 기록: 저장소 Secrets에 MEMO_STATS_KEY 가 없어 기록 보기가 막혀 있어요."
+          fi
           URL=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' deploy-out.txt | head -1)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "배포 주소: $URL"

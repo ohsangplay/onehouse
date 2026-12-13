@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../config.dart';
 import '../theme.dart';
 
 /// 웹(PC): 폰 앱 계정으로 로그인하는 칸.
@@ -286,16 +287,32 @@ class WebStartView extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(color: BudgetColors.primarySoft, borderRadius: BorderRadius.circular(20)),
           child: const Text(
-            '공용 PC라면 다 쓰고 나서 꼭 로그아웃해 주세요. 폰 앱의 "PC 로그인"에서 로그인된 PC를 언제든 로그아웃시킬 수 있어요.',
+            webPcLogin
+                ? '공용 PC라면 다 쓰고 나서 꼭 로그아웃해 주세요. 폰 앱의 "PC 로그인"에서 로그인된 PC를 언제든 로그아웃시킬 수 있어요.'
+                : '공용 PC라면 다 쓴 뒤 목록 아래 "연결 끊기"를 눌러 주세요.',
             style: TextStyle(fontSize: 13, height: 1.6, color: BudgetColors.primaryDark),
           ),
         ),
       ],
     );
+    // 폰 앱 PC 로그인이 아직 스토어에 없으면 왼쪽 칸은 소개만
     final main = Container(
       padding: const EdgeInsets.all(36),
       decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(24)),
-      child: WebLoginPanel(services: services, onDone: onLoggedIn),
+      child: webPcLogin
+          ? WebLoginPanel(services: services, onDone: onLoggedIn)
+          : const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('가족과 같이 쓰는 가계부,\nPC에서도 쓰세요',
+                    style: TextStyle(fontSize: 28, height: 1.35, fontWeight: FontWeight.w800)),
+                SizedBox(height: 12),
+                Text(
+                  '가족에게 받은 초대코드로 참여하면 같은 가계부를 PC에서 보고 쓸 수 있어요. 회원가입은 필요 없어요.',
+                  style: TextStyle(fontSize: 15, height: 1.6, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
     );
 
     return Scaffold(
