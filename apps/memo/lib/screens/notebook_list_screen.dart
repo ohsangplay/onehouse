@@ -90,7 +90,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         Navigator.of(context).popUntil((route) => route.isFirst);
-        _open(PcLoginScreen(services: _s.app, approveId: id));
+        _open(PcLoginScreen(services: _s, approveId: id));
       });
       return;
     }
@@ -115,7 +115,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
   /// 알림을 눌렀을 때: 참여 요청 → 그 메모집의 멤버 관리(방장·부방장), 승인 등 → 그 메모집
   Future<void> _openFromPush(Map<String, dynamic> data) async {
     if (data['type'] == 'web_login') {
-      if (mounted) _open(PcLoginScreen(services: _s.app));
+      if (mounted) _open(PcLoginScreen(services: _s));
       return;
     }
     final spaceId = data['space_id'] as String?;
@@ -281,7 +281,7 @@ class _NotebookListScreenState extends State<NotebookListScreen> {
             IconButton(
               tooltip: 'PC 로그인',
               icon: const Icon(Icons.computer_outlined),
-              onPressed: () => _open(PcLoginScreen(services: app)),
+              onPressed: () => _open(PcLoginScreen(services: _s)),
             ),
         ],
       ),

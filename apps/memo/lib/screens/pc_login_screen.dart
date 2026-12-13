@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:onehouse_core/onehouse_core.dart';
 
+import '../services/memo_services.dart';
 import '../theme.dart';
 import '../utils/time.dart';
+import '../widgets/offline_banner.dart';
 
 /// 폰: PC(웹 1h-memo.ohsangplay.com)를 이 폰 계정으로 로그인시키기.
 ///   ① PC 화면의 QR 찍기 → 어떤 PC인지 확인 → 로그인
@@ -15,7 +17,7 @@ import '../utils/time.dart';
 class PcLoginScreen extends StatefulWidget {
   const PcLoginScreen({super.key, required this.services, this.approveId});
 
-  final AppServices services;
+  final MemoServices services;
   final String? approveId;
 
   @override
@@ -23,7 +25,7 @@ class PcLoginScreen extends StatefulWidget {
 }
 
 class _PcLoginScreenState extends State<PcLoginScreen> {
-  ApiClient get _api => widget.services.api;
+  ApiClient get _api => widget.services.app.api;
 
   List<Map<String, dynamic>>? _browsers;
   String? _code;
