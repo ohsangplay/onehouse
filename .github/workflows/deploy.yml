@@ -58,8 +58,8 @@ jobs:
           cd apps/memo
           flutter pub get
           # 같은 주소의 /api 로 서버를 부른다 (쿠키가 그대로 붙음)
-          # WEB_PC_LOGIN: 폰 앱 1.0.4(PC 로그인)가 스토어에 나오면 true로 바꿔 웹에 QR·로그인 번호를 보여 준다
-          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-memo.ohsangplay.com/api --dart-define=WEB_PC_LOGIN=false
+          # WEB_PC_LOGIN: 웹 첫 화면에 QR·로그인 번호(폰 앱으로 로그인)를 보여 준다. false면 ?pc=1 로만 보임
+          flutter build web --release --base-href / --dart-define=API_BASE_URL=https://1h-memo.ohsangplay.com/api --dart-define=WEB_PC_LOGIN=true
           rm -rf ../../server/public/_memo_web
           cp -r build/web ../../server/public/_memo_web
           du -sh ../../server/public/_memo_web

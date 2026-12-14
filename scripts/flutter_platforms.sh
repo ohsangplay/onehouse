@@ -228,6 +228,8 @@ if index.exists():
         for f in extra.iterdir():
             if f.is_file() and f.name not in ('title.txt', 'seo-head.html', 'seo-body.html'):
                 shutil.copy(f, pathlib.Path('web') / f.name)
+            elif f.is_dir():  # icons/ 등: Flutter 기본 아이콘을 앱 아이콘으로 덮는다
+                shutil.copytree(f, pathlib.Path('web') / f.name, dirs_exist_ok=True)
         mf = pathlib.Path('web/manifest.json')
         if mf.exists():
             m = json.loads(mf.read_text(encoding='utf-8'))
