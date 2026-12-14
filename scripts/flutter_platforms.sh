@@ -212,8 +212,8 @@ index = pathlib.Path('web/index.html')
 if index.exists():
     s = index.read_text(encoding='utf-8')
     s = re.sub(r'<title>[^<]*</title>', f'<title>{label}</title>', s)
-    # 검색(SEO)·링크 미리보기: 앱 폴더에 web_extra/ 가 있으면 넣는다 (지금은 한지붕 메모만)
-    #   title.txt 제목 / seo-head.html → </head> 앞 / seo-body.html → <body> 바로 뒤 / 나머지 파일은 web/ 에 복사
+    # 검색(SEO)·링크 미리보기·아이콘: 앱 폴더에 web_extra/ 가 있으면 넣는다 (한지붕 메모·가계부)
+    #   title.txt 제목 / seo-head.html → </head> 앞 / seo-body.html → <body> 바로 뒤 / 나머지 파일·폴더(icons/ 등)는 web/ 에 덮어써 복사
     extra = pathlib.Path('web_extra')
     if extra.is_dir():
         import html, json, shutil
@@ -228,13 +228,22 @@ if index.exists():
         for f in extra.iterdir():
             if f.is_file() and f.name not in ('title.txt', 'seo-head.html', 'seo-body.html'):
                 shutil.copy(f, pathlib.Path('web') / f.name)
+            elif f.is_dir():
+                shutil.copytree(f, pathlib.Path('web') / f.name, dirs_exist_ok=True)
+        # 아이폰 홈 화면 아이콘: 둥근 모서리 없는 180px 원본이 있으면 그것으로
+        if (extra / 'apple-touch-icon.png').exists():
+            s = re.sub(r'<link rel="apple-touch-icon" href="[^"]*">', '<link rel="apple-touch-icon" href="apple-touch-icon.png">', s)
         mf = pathlib.Path('web/manifest.json')
         if mf.exists():
             m = json.loads(mf.read_text(encoding='utf-8'))
             m['name'] = title
             m['short_name'] = label
-            m['description'] = '초대코드 하나로 가족과 함께 쓰는 공유 메모장'
-            m['theme_color'] = m['background_color'] = '#9A4A1C'
+            desc, color = {
+                'memo': ('초대코드 하나로 가족과 함께 쓰는 공유 메모장', '#9A4A1C'),
+                'budget': ('초대코드 하나로 가족과 함께 쓰는 공유 가계부', '#1F6F5C'),
+            }.get(sys.argv[2], (label, '#1F6F5C'))
+            m['description'] = desc
+            m['theme_color'] = m['background_color'] = color
             mf.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding='utf-8')
         print('웹 검색 설정(web_extra) 넣음')
     index.write_text(s, encoding='utf-8')
