@@ -1,0 +1,123 @@
+
+added 43 packages, and audited 44 packages in 7s
+
+9 packages are looking for funding
+  run `npm fund` for details
+
+4 vulnerabilities (1 moderate, 3 high)
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+4.154.0
+
+> onehouse-api@0.1.0 typecheck
+> tsc --noEmit
+
+D1: 83e551e3-9958-4e36-859a-62b01f757d48
+
+ ⛅️ wrangler 4.154.0
+────────────────────
+Resource location: remote 
+
+✅ No migrations to apply!
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+┌───────────────────────┬──────────────────────────────────────┐
+│ DB                    │ 83e551e3-9958-4e36-859a-62b01f757d48 │
+├───────────────────────┼──────────────────────────────────────┤
+│ name                  │ onehouse-apac                        │
+├───────────────────────┼──────────────────────────────────────┤
+│ created_at            │ 2026-11-06T08:54:01.926Z             │
+├───────────────────────┼──────────────────────────────────────┤
+│ num_tables            │ 20                                   │
+├───────────────────────┼──────────────────────────────────────┤
+│ running_in_region     │ APAC                                 │
+├───────────────────────┼──────────────────────────────────────┤
+│ jurisdiction          │ null                                 │
+├───────────────────────┼──────────────────────────────────────┤
+│ database_size         │ 4.26 MB                              │
+├───────────────────────┼──────────────────────────────────────┤
+│ read_queries_24h      │ 12,855                               │
+├───────────────────────┼──────────────────────────────────────┤
+│ write_queries_24h     │ 4,137                                │
+├───────────────────────┼──────────────────────────────────────┤
+│ rows_read_24h         │ 97,912                               │
+├───────────────────────┼──────────────────────────────────────┤
+│ rows_written_24h      │ 6,140                                │
+├───────────────────────┼──────────────────────────────────────┤
+│ read_replication.mode │ disabled                             │
+└───────────────────────┴──────────────────────────────────────┘
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mWarning: The following routes will attempt to serve Assets on a configured path:[0m
+
+    • api.ohsangplay.com/onehouse (Will match assets: public/onehouse)
+    • api.ohsangplay.com/onehouse/* (Will match assets: public/onehouse/*)
+  
+  Requests not matching an asset will be forwarded to the Worker's code.
+
+
+🌀 Building list of assets...
+✨ Read 103 files from the assets directory /home/runner/work/onehouse/onehouse/server/public
+🌀 Starting asset upload...
+🌀 Found 2 new or modified static assets to upload. Proceeding with upload...
++ /_budget_web/flutter_bootstrap.js
++ /_memo_web/flutter_bootstrap.js
+Uploaded 1 of 2 assets
+Uploaded 2 of 2 assets
+✨ Success! Uploaded 2 files (83 already uploaded) (0.79 sec)
+
+Total Upload: 256.19 KiB / gzip: 60.54 KiB
+Worker Startup Time: 1 ms
+Your Worker has access to the following bindings:
+Binding                                                                   Resource                  
+env.DB (onehouse-apac)                                                    D1 Database               
+env.ASSETS                                                                Assets                    
+env.APP_STORE_URL ("https://apps.apple.com/kr/app/id68305...")            Environment Variable      
+env.PLAY_STORE_URL ("https://play.google.com/store/apps/de...")           Environment Variable      
+env.MEMO_APP_STORE_URL ("")                                               Environment Variable      
+env.MEMO_PLAY_STORE_URL ("https://play.google.com/store/apps/de...")      Environment Variable      
+
+Uploaded onehouse-api (3.92 sec)
+Deployed onehouse-api triggers (0.60 sec)
+  https://onehouse-api.shark-keeper.workers.dev
+  api.ohsangplay.com/onehouse (zone name: ohsangplay.com)
+  api.ohsangplay.com/onehouse/* (zone name: ohsangplay.com)
+  1h-memo.ohsangplay.com/* (zone name: ohsangplay.com)
+  1h-budget.ohsangplay.com/* (zone name: ohsangplay.com)
+  schedule: 0 19 * * *
+  schedule: 5 15 * * *
+Current Version ID: c9ea5f21-60ee-4910-bf78-877597bfe113
+BUDGET_FCM_SERVICE_ACCOUNT 프로젝트: onehouse-budget
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+🌀 Creating the secret for the Worker "onehouse-api"
+✨ Success! Uploaded secret BUDGET_FCM_SERVICE_ACCOUNT
+푸시 알림: BUDGET_FCM_SERVICE_ACCOUNT 설정함
+MEMO_FCM_SERVICE_ACCOUNT 프로젝트: onehouse-memo
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+🌀 Creating the secret for the Worker "onehouse-api"
+✨ Success! Uploaded secret MEMO_FCM_SERVICE_ACCOUNT
+푸시 알림: MEMO_FCM_SERVICE_ACCOUNT 설정함
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+🌀 Creating the secret for the Worker "onehouse-api"
+✨ Success! Uploaded secret MEMO_STATS_KEY
+메모 사용 기록: MEMO_STATS_KEY 설정함
+
+ ⛅️ wrangler 4.154.0 (update available 4.173.1)
+───────────────────────────────────────────────
+🌀 Creating the secret for the Worker "onehouse-api"
+✨ Success! Uploaded secret BUDGET_STATS_KEY
+가계부 사용 기록: BUDGET_STATS_KEY 설정함
+배포 주소: https://onehouse-api.shark-keeper.workers.dev
